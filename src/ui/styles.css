@@ -220,6 +220,8 @@ h4 { margin: 1em 0 0.4em; color: var(--muted); font-weight: 500; }
 .plan-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 14px; }
 .plan-col { display: flex; flex-direction: column; gap: 8px; }
 .plan-col h3 { margin: 0; font-size: 1em; color: var(--muted); font-weight: 500; }
+.plan-col-head { display: flex; align-items: center; gap: 8px; text-align: left; cursor: default; }
+.plan-col-head .pc-pick, .plan-col-head .chev { display: none; }
 .plan-card { text-align: left; padding: 11px 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.06); border: 2px solid transparent; display: flex; flex-direction: column; gap: 4px; transition: all 0.15s; }
 .plan-card:hover { background: rgba(255, 255, 255, 0.1); }
 .plan-card.on { border-color: var(--accent); background: rgba(124, 243, 192, 0.12); box-shadow: 0 0 0 4px rgba(124, 243, 192, 0.12); }
@@ -254,6 +256,22 @@ h4 { margin: 1em 0 0.4em; color: var(--muted); font-weight: 500; }
 .hint-you { color: #ffd84d; font-size: 1.1em; }
 
 @media (max-width: 700px) {
+  .planner { padding: 10px; align-items: start; }
+  .plan-card-wrap { padding: 14px; }
+  .plan-head .aim { display: none; }
+  .plan-cols { grid-template-columns: 1fr; gap: 8px; margin-top: 10px; }
+  .plan-col { background: rgba(255, 255, 255, 0.05); border-radius: 16px; padding: 4px; gap: 6px; }
+  .plan-col-head { cursor: pointer; width: 100%; padding: 10px 10px; border-radius: 12px; }
+  .plan-col-head h3 { flex: none; color: var(--text); font-weight: 600; }
+  .plan-col-head .pc-pick { display: block; flex: 1; min-width: 0; text-align: right; color: var(--muted); font-size: 0.85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .plan-col.picked .plan-col-head .pc-pick { color: var(--accent); font-weight: 700; }
+  .plan-col-head .chev { display: block; transition: transform 0.2s; color: var(--muted); }
+  .plan-col.open .plan-col-head .chev { transform: rotate(180deg); }
+  .plan-col:not(.open) .plan-card { display: none; }
+  .plan-col.open { padding-bottom: 8px; }
+  .plan-card { margin: 0 4px; padding: 9px 10px; }
+  .plan-card-wrap > .btn.big { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -8px 24px rgba(20, 24, 50, 0.8), 0 8px 24px rgba(79, 209, 255, 0.35); }
+
   #toasts { top: calc(140px + var(--safe-t)); }
   .hint { top: auto; right: auto; left: 50%; translate: -50% 0; bottom: calc(84px + var(--safe-b)); }
   .topleft-col { left: 8px; top: calc(8px + var(--safe-t)); width: 56vw; gap: 6px; }

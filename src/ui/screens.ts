@@ -121,6 +121,9 @@ export function plannerScreen(s: GameState, onDone: () => void) {
   const cols = h('div', { class: 'plan-cols' });
   const go = h('button', { class: 'btn primary big', disabled: true, onclick: () => { commitPlan(s, slots.map((sl) => chosen.get(sl)!)); onDone(); } }, tr("Start the day →"));
   const weekday = slots.length === 3;
+  // Phones show the day as an accordion: one part of the day open at a time, the rest collapsed to their pick.
+  let open: Slot | null = null;
+  const firstOpen = () => slots.find((sl) => !chosen.has(sl)) ?? null;
 
   const draw = () => {
     cols.replaceChildren(...slots.map((slot) => {
@@ -129,11 +132,16 @@ export function plannerScreen(s: GameState, onDone: () => void) {
         const req = opts.find((o) => o.required);
         if (req || opts.length === 1) chosen.set(slot, req ?? opts[0]);
       }
-      return h('div', { class: 'plan-col' },
-        h('h3', null, SLOT_LABEL[slot]),
+      const pick = chosen.get(slot);
+      return h('div', { class: `plan-col ${open === slot ? 'open' : ''} ${pick ? 'picked' : ''}` },
+        h('button', { class: 'plan-col-head', 'aria-expanded': String(open === slot), onclick: () => { open = open === slot ? null : slot; draw(); } },
+          h('h3', null, SLOT_LABEL[slot]),
+          h('span', { class: 'pc-pick' }, pick ? `${pick.icon} ${pick.label}` : tr('Choose…')),
+          h('span', { class: 'chev' }, '▾'),
+        ),
         ...opts.map((o) => {
-          const on = chosen.get(slot) === o || (chosen.get(slot)?.label === o.label && chosen.get(slot)?.scene === o.scene);
-          return h('button', { class: `plan-card ${on ? 'on' : ''} risk${o.risk}`, onclick: () => { chosen.set(slot, o); draw(); } },
+          const on = pick === o || (pick?.label === o.label && pick?.scene === o.scene);
+          return h('button', { class: `plan-card ${on ? 'on' : ''} risk${o.risk}`, onclick: () => { chosen.set(slot, o); open = firstOpen(); draw(); } },
             h('div', { class: 'pc-top' }, h('span', { class: 'pc-icon' }, o.icon), h('b', null, o.label)),
             h('small', null, o.desc),
             h('div', { class: 'pc-tags' }, ...o.gains.map((g) => h('span', { class: 'tag' }, g)), o.risk >= 2 ? h('span', { class: 'tag bad' }, o.risk === 3 ? tr("⚠️ High risk") : tr("⚠️ Risky")) : ''),
@@ -143,6 +151,8 @@ export function plannerScreen(s: GameState, onDone: () => void) {
     }));
     go.disabled = slots.some((sl) => !chosen.has(sl));
   };
+  draw();
+  open = firstOpen();
   draw();
 
   overlay().replaceChildren(
