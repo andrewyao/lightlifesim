@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import * as THREE from 'three';
 import { backWalls, box, cyl, floor, group, mat, obj, plant, rug, sphere } from '../kit';
 import type { SceneBuilder, SceneObject } from './types';
@@ -40,8 +41,8 @@ export const buildMall: SceneBuilder = () => {
 
   const objects: SceneObject[] = [];
 
-  objects.push(obj('rackTops', 'Tops Rack', ['browse', 'buyClothes'], rack(['#ff5d8f', '#ffd166', '#06d6a0', '#118ab2', '#9b5de5', '#f15bb5']), -5.6, -5.4, 2.0, 0.6, [-5.6, -4.4]));
-  objects.push(obj('rackJackets', 'Jackets Rack', ['browse', 'buyClothes'], rack(['#264653', '#2a9d8f', '#e9c46a', '#f4a261', '#e76f51', '#3d405b']), -5.6, -2.8, 2.0, 0.6, [-5.6, -1.8]));
+  objects.push(obj('rackTops', tr("Tops Rack"), ['browse', 'buyClothes'], rack(['#ff5d8f', '#ffd166', '#06d6a0', '#118ab2', '#9b5de5', '#f15bb5']), -5.6, -5.4, 2.0, 0.6, [-5.6, -4.4]));
+  objects.push(obj('rackJackets', tr("Jackets Rack"), ['browse', 'buyClothes'], rack(['#264653', '#2a9d8f', '#e9c46a', '#f4a261', '#e76f51', '#3d405b']), -5.6, -2.8, 2.0, 0.6, [-5.6, -1.8]));
 
   const salon = group(
     cyl(0.35, 0.4, 0.1, '#444', 0, 0, 0, 16),
@@ -54,7 +55,7 @@ export const buildMall: SceneBuilder = () => {
   const mirror = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.4), new THREE.MeshStandardMaterial({ color: '#e6f4ff', metalness: 0.9, roughness: 0.05 }));
   mirror.position.set(5.6, 1.6, -half + 0.05);
   root.add(mirror, box(1.3, 1.6, 0.04, '#f2c14e', 5.6, 0.8, -half + 0.02));
-  objects.push(obj('salon', 'Salon Chair', ['haircut'], salon, 5.6, -5.6, 1.0, 1.0, [5.6, -4.3]));
+  objects.push(obj('salon', tr("Salon Chair"), ['haircut'], salon, 5.6, -5.6, 1.0, 1.0, [5.6, -4.3]));
 
   const fountain = group(
     cyl(1.3, 1.4, 0.5, '#dfe7fd', 0, 0, 0, 28),
@@ -66,7 +67,7 @@ export const buildMall: SceneBuilder = () => {
   const jet = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.7, 10), new THREE.MeshStandardMaterial({ color: '#bfe6ff', emissive: '#8fd3ff', emissiveIntensity: 0.5, transparent: true, opacity: 0.75 }));
   jet.position.y = 1.7;
   fountain.add(pool, jet);
-  objects.push(obj('fountain', 'Fountain', ['sitBench'], fountain, 0, -0.6, 2.8, 2.8, [0, 1.4]));
+  objects.push(obj('fountain', tr("Fountain"), ['sitBench'], fountain, 0, -0.6, 2.8, 2.8, [0, 1.4]));
 
   const stall = group(
     box(2.6, 1.0, 1.0, '#ef476f'),
@@ -79,7 +80,7 @@ export const buildMall: SceneBuilder = () => {
     box(0.35, 0.15, 0.25, '#8d5524', 0.1, 1.08, 0.1, 0.05),
     cyl(0.08, 0.06, 0.3, '#e63946', 0.7, 1.08, 0.1, 10),
   );
-  objects.push(obj('foodStall', 'Burger & Boba', ['foodCourt', 'junk'], stall, 5.6, 2.2, 2.6, 1.0, [5.6, 3.3]));
+  objects.push(obj('foodStall', tr("Burger & Boba"), ['foodCourt', 'junk'], stall, 5.6, 2.2, 2.6, 1.0, [5.6, 3.3]));
 
   const table = group(
     cyl(0.6, 0.6, 0.06, '#ffffff', 0, 0.72, 0, 20),
@@ -88,14 +89,14 @@ export const buildMall: SceneBuilder = () => {
     cyl(0.25, 0.25, 0.45, '#ff9f1c', 0.85, 0, 0, 12),
     box(0.3, 0.06, 0.2, '#e9c46a', 0.1, 0.78, 0, 0.02),
   );
-  objects.push(obj('foodTable', 'Food Court Table', ['foodCourt'], table, 3.4, 5.4, 2.2, 1.2, [3.4, 6.6]));
+  objects.push(obj('foodTable', tr("Food Court Table"), ['foodCourt'], table, 3.4, 5.4, 2.2, 1.2, [3.4, 6.6]));
 
   const benchSeat = group(box(2.0, 0.45, 0.6, '#5e60ce'), box(2.0, 0.08, 0.6, '#7b7fe0', 0, 0.45, 0));
-  objects.push(obj('bench', 'Mall Bench', ['sitBench'], benchSeat, -4.2, 5.6, 2.0, 0.6, [-4.2, 6.5]));
+  objects.push(obj('bench', tr("Mall Bench"), ['sitBench'], benchSeat, -4.2, 5.6, 2.0, 0.6, [-4.2, 6.5]));
 
   return {
     id: 'mall',
-    title: 'Mall',
+    title: tr("Mall"),
     root,
     objects,
     half,

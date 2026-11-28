@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import * as THREE from 'three';
 import { backWalls, box, cyl, floor, group, lamp, obj, plant, rug, sphere, windowOn } from '../kit';
 import type { SceneBuilder, SceneObject } from './types';
@@ -40,15 +41,15 @@ export const buildLibrary: SceneBuilder = () => {
   const objects: SceneObject[] = [];
 
   const fiction = shelf(3, 0);
-  objects.push(obj('shelfFiction', 'Fiction Shelf', ['read'], fiction, -4.6, -7.6, 3, 0.6, [-4.6, -6.6]));
+  objects.push(obj('shelfFiction', tr("Fiction Shelf"), ['read'], fiction, -4.6, -7.6, 3, 0.6, [-4.6, -6.6]));
   const science = shelf(3, 3);
-  objects.push(obj('shelfScience', 'Science Shelf', ['read'], science, -1.1, -7.6, 3, 0.6, [-1.1, -6.6]));
+  objects.push(obj('shelfScience', tr("Science Shelf"), ['read'], science, -1.1, -7.6, 3, 0.6, [-1.1, -6.6]));
   const money = shelf(3, 5);
   money.add(box(1.2, 0.3, 0.05, '#2a9d8f', 0, 2.5, 0.25), box(0.9, 0.08, 0.06, '#f4e9cd', 0, 2.6, 0.28, 0.01));
-  objects.push(obj('shelfMoney', 'Money & Careers', ['researchMoney', 'read'], money, 2.4, -7.6, 3, 0.6, [2.4, -6.6]));
+  objects.push(obj('shelfMoney', tr("Money & Careers"), ['researchMoney', 'read'], money, 2.4, -7.6, 3, 0.6, [2.4, -6.6]));
   const history = shelf(2.6, 6);
   history.rotation.y = Math.PI / 2;
-  objects.push(obj('shelfHistory', 'History Shelf', ['read'], history, -7.6, -1.6, 0.6, 2.6, [-6.6, -1.6]));
+  objects.push(obj('shelfHistory', tr("History Shelf"), ['read'], history, -7.6, -1.6, 0.6, 2.6, [-6.6, -1.6]));
 
   const study = group(
     box(2.4, 0.08, 1.2, '#c49a6c', 0, 0.74, 0),
@@ -62,7 +63,7 @@ export const buildLibrary: SceneBuilder = () => {
   const studyLamp = group(cyl(0.12, 0.14, 0.04, '#2b5a3f'), cyl(0.02, 0.02, 0.35, '#c9a227'), box(0.36, 0.1, 0.16, '#2b8a5a', 0, 0.35, 0));
   studyLamp.position.set(0, 0.78, -0.3);
   study.add(studyLamp);
-  objects.push(obj('studyTable', 'Quiet Study Table', ['study'], study, -2.2, -2.4, 2.4, 2.0, [-2.2, -0.8]));
+  objects.push(obj('studyTable', tr("Quiet Study Table"), ['study'], study, -2.2, -2.4, 2.4, 2.0, [-2.2, -0.8]));
 
   const groupTable = group(
     box(2.6, 0.08, 1.5, '#b0855a', 0, 0.74, 0),
@@ -74,7 +75,7 @@ export const buildLibrary: SceneBuilder = () => {
     chair('#7d5ba6', -0.7, 0.95, 1),
     chair('#7d5ba6', 0.7, 0.95, 1),
   );
-  objects.push(obj('groupTable', 'Group Study Table', ['studyGroup', 'study'], groupTable, 3.2, -2.4, 2.6, 2.4, [3.2, -0.6]));
+  objects.push(obj('groupTable', tr("Group Study Table"), ['studyGroup', 'study'], groupTable, 3.2, -2.4, 2.6, 2.4, [3.2, -0.6]));
 
   const pc = group(
     box(1.6, 0.07, 0.8, '#ddd3c0', 0, 0.74, 0),
@@ -87,7 +88,7 @@ export const buildLibrary: SceneBuilder = () => {
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.44), new THREE.MeshStandardMaterial({ color: '#9be7ff', emissive: '#59c3ff', emissiveIntensity: 0.7 }));
   screen.position.set(0, 1.175, -0.165);
   pc.add(screen);
-  objects.push(obj('computer', 'Public Computer', ['onlineCourse', 'researchMoney'], pc, 5.6, 1.6, 1.6, 0.8, [5.6, 2.6]));
+  objects.push(obj('computer', tr("Public Computer"), ['onlineCourse', 'researchMoney'], pc, 5.6, 1.6, 1.6, 0.8, [5.6, 2.6]));
 
   const armchair = group(
     box(1.1, 0.45, 1.0, '#c56b4a'),
@@ -96,7 +97,7 @@ export const buildLibrary: SceneBuilder = () => {
     box(0.22, 0.6, 1.0, '#a8573a', 0.45, 0, 0),
     box(0.5, 0.12, 0.45, '#f4e1c1', 0, 0.45, 0.05),
   );
-  objects.push(obj('readingNook', 'Reading Nook', ['read'], armchair, -5.4, 4.6, 1.1, 1.0, [-5.4, 5.7]));
+  objects.push(obj('readingNook', tr("Reading Nook"), ['read'], armchair, -5.4, 4.6, 1.1, 1.0, [-5.4, 5.7]));
 
   const globe = group(cyl(0.18, 0.24, 0.06, '#7a5236'), cyl(0.03, 0.03, 0.9, '#7a5236'), sphere(0.3, '#4f9dcc', 0, 1.15, 0), sphere(0.15, '#6dbb6a', 0.16, 1.22, 0.14));
   globe.position.set(-3.6, 0, 6.9);
@@ -104,7 +105,7 @@ export const buildLibrary: SceneBuilder = () => {
 
   return {
     id: 'library',
-    title: 'Library',
+    title: tr("Library"),
     root,
     objects,
     half,

@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import * as THREE from 'three';
 import { ACTIONS, canDo, type ActionDef } from './sim/actions';
 import { afterAction, applyOutcome, byId, rollRandom, type ActiveEvent } from './sim/events/engine';
@@ -6,9 +7,11 @@ import { endDay, SCENE_MINUTES, SLOT_START, startDayReport, unlock } from './sim
 import { rng } from './sim/rng';
 import { load, save } from './sim/save';
 import { mentorTip, socialOptions, doSocial, SOCIAL } from './sim/social';
+import { optionsFor } from './sim/planner';
 import { newGame, npcById } from './sim/state';
 import { applyActionSlice, payForAction, tickNeeds } from './sim/tick';
 import { clamp } from './sim/attributes';
+import { attrLabel, sceneLabel, slotLabel, vibeLabel } from './i18n/labels';
 import { checkLifeGoals, goalsOnAction, goalsOnLeave, goalsOnSocial } from './sim/goals';
 import { ATTRS, NEEDS, type Attr, type DailyGoal, type GameState, type Need, type Npc, type SceneId } from './sim/types';
 import { $, toast } from './ui/dom';
@@ -100,18 +103,35 @@ export class Game {
       toggleFreeWill: () => (this.s.freeWill = !this.s.freeWill),
       changed: () => this.onShopChange(),
       goal: (id) => this.doGoal(id),
+      save: () => this.saveNow(),
       help: () => showControlsHint(this.stage.mobile, true),
       findMe: () => this.stage.camera.focus(this.stage.playerPos()),
       quit: () => {
-        save(this.s);
-        toast('Game saved', 'good');
+        this.saveNow();
+        toast(tr("Game saved"), 'good');
         this.title();
       },
     });
     this.hud.init();
     this.hud.hide();
-    if (s.plan.length && s.pickIndex < s.plan.length) this.enterScene();
+    this.relabelPlan();
+    if (s.plan.length && s.pickIndex < s.plan.length) this.enterScene(s.midScene);
     else this.plan();
+  }
+
+  /** Save mid-scene without losing progress: the running action is refunded, the scene resumes on load. */
+  private saveNow() {
+    this.dropRunning();
+    this.queue = [];
+    save(this.s);
+  }
+
+  /** Plan labels are saved already translated; rebuild them so a language switch applies to today's plan too. */
+  private relabelPlan() {
+    for (const p of this.s.plan) {
+      const o = optionsFor(this.s, p.slot).find((x) => x.scene === p.scene && x.withNpc === p.withNpc);
+      if (o) p.label = o.label;
+    }
   }
 
   private plan() {
@@ -124,13 +144,16 @@ export class Game {
     });
   }
 
-  private enterScene() {
+  private enterScene(resume = false) {
     const s = this.s;
     const pick = s.plan[s.pickIndex];
-    s.clock = SLOT_START[pick.slot];
-    s.sceneMinutesLeft = SCENE_MINUTES;
-    s.sceneEventsFired = [];
-    s.peakImpairment = s.impairment;
+    if (!resume) {
+      s.clock = SLOT_START[pick.slot];
+      s.sceneMinutesLeft = SCENE_MINUTES;
+      s.sceneEventsFired = [];
+      s.peakImpairment = s.impairment;
+    }
+    s.midScene = true;
     this.lastEventAt = s.clock - 30;
     this.queue = [];
     this.dropRunning();
@@ -145,14 +168,14 @@ export class Game {
     this.mode = 'scene';
     this.hud!.show();
     this.hud!.refreshBody();
-    toast(pick.label === built.title ? built.title : `${built.title} · ${pick.label}`, "neutral", 2200);
+    toast(pick.withNpc || pick.label !== built.title ? `${built.title} · ${pick.label}` : built.title, 'neutral', 2200);
     if (pick.withNpc) {
       const n = npcById(s, pick.withNpc);
-      if (n) setTimeout(() => this.stage.bubble(n.id, `Hey ${s.player.name}! 👋`), 600);
+      if (n) setTimeout(() => this.stage.bubble(n.id, tr('Hey {name}! 👋', { name: s.player.name })), 600);
     }
     if (s.queuedEvents.length) setTimeout(() => this.fireQueued(), 900);
     else showControlsHint(this.stage.mobile);
-    if (s.flags.includes('hungover') && s.pickIndex === 0) toast('🤕 Hungover: everything is harder today', 'bad');
+    if (s.flags.includes('hungover') && s.pickIndex === 0) toast(tr("🤕 Hungover: everything is harder today"), 'bad');
   }
 
   /** Who is at this scene: the friend you came with, then people whose vibe fits the place. */
@@ -186,9 +209,9 @@ export class Game {
     }
     if (hit.kind === 'self') {
       openRadial(hit.x, hit.y, s.player.name, [
-        { icon: '🧭', label: 'Think it over', run: () => toast(mentorTip(s).replace(/[“”]/g, ''), 'neutral', 5200) },
-        { icon: '💧', label: 'Drink water', run: () => this.enqueueAction(ACTIONS.water) },
-        ...(s.impairment > 20 ? [{ icon: '🚕', label: 'Call a ride home', run: () => this.callRide() }] : []),
+        { icon: '🧭', label: tr("Think it over"), run: () => toast(mentorTip(s).replace(/[“”「」]/g, ''), 'neutral', 5200) },
+        { icon: '💧', label: tr("Drink water"), run: () => this.enqueueAction(ACTIONS.water) },
+        ...(s.impairment > 20 ? [{ icon: '🚕', label: tr("Call a ride home"), run: () => this.callRide() }] : []),
       ]);
       return;
     }
@@ -199,7 +222,7 @@ export class Game {
       const opts: RadialOption[] = ordered.map((id) => ACTIONS[id]).filter(Boolean).map((a) => ({
         icon: a.icon,
         label: a.label,
-        badge: goalActions.has(a.id) ? '⭐ Goal' : a.gate ? Object.entries(a.gate).map(([k, v]) => `${k === 'eq' ? 'EQ' : k.slice(0, 3)} ${v}`).join(' ') : undefined,
+        badge: goalActions.has(a.id) ? tr('⭐ Goal') : a.gate ? Object.entries(a.gate).map(([k, v]) => `${attrLabel(k as Attr)} ${v}`).join(' ') : undefined,
         disabled: canDo(s, a) ? undefined : whyNot(s, a),
         run: () => (a.id === 'callRide' ? this.callRide() : this.enqueue({ kind: 'object', obj: o, action: a })),
       }));
@@ -209,19 +232,19 @@ export class Game {
     const npc = npcById(s, hit.id);
     const wantsChat = s.dailyGoals.some((g) => !g.done && g.kind === 'social');
     if (!npc) return;
-    const opts = socialOptions(s, npc).map((a) => ({ icon: a.icon, label: a.label, badge: wantsChat && ['talk', 'joke', 'compliment', 'deepTalk'].includes(a.id) ? '⭐ Goal' : a.gateEq ? `EQ ${a.gateEq}` : undefined, run: () => this.enqueue({ kind: 'social', npc, social: a.id }) }));
-    const locked = SOCIAL.filter((a) => a.gateEq && s.player.attrs.eq < a.gateEq).map((a) => ({ icon: a.icon, label: a.label, disabled: `Needs EQ ${a.gateEq}`, run: () => {} }));
-    openRadial(hit.x, hit.y, `${npc.name} · ${npc.vibe}`, [...opts, ...locked]);
+    const opts = socialOptions(s, npc).map((a) => ({ icon: a.icon, label: a.label, badge: wantsChat && ['talk', 'joke', 'compliment', 'deepTalk'].includes(a.id) ? tr('⭐ Goal') : a.gateEq ? `EQ ${a.gateEq}` : undefined, run: () => this.enqueue({ kind: 'social', npc, social: a.id }) }));
+    const locked = SOCIAL.filter((a) => a.gateEq && s.player.attrs.eq < a.gateEq).map((a) => ({ icon: a.icon, label: a.label, disabled: tr('Needs EQ {n}', { n: a.gateEq! }), run: () => {} }));
+    openRadial(hit.x, hit.y, `${npc.name} · ${vibeLabel(npc.vibe)}`, [...opts, ...locked]);
   }
 
   private callRide() {
     const s = this.s;
     if (s.money < 15) {
-      toast('Not enough money for a ride. Call family instead.', 'bad');
+      toast(tr("Not enough money for a ride. Call family instead."), 'bad');
       s.needs.social = Math.max(0, s.needs.social - 5);
     } else s.money -= 15;
     unlock(s, 'drunkDriving');
-    toast('🚕 You got home safe. Smart call.', 'good');
+    toast(tr("🚕 You got home safe. Smart call."), 'good');
     this.leaveScene();
   }
 
@@ -233,7 +256,7 @@ export class Game {
         this.dropRunning();
       }
     }
-    if (this.queue.length >= 5) return toast('Queue is full', 'neutral', 1200);
+    if (this.queue.length >= 5) return toast(tr("Queue is full"), 'neutral', 1200);
     this.queue.push(job);
     this.idleMinutes = 0;
   }
@@ -241,7 +264,7 @@ export class Game {
   private enqueueAction(a: ActionDef) {
     const o = this.scene?.objects.find((x) => x.actions.includes(a.id));
     if (o) this.enqueue({ kind: 'object', obj: o, action: a });
-    else this.enqueue({ kind: 'object', obj: { id: 'self', label: 'Self', actions: [], mesh: new THREE.Group(), footprint: { x: 0, z: 0, w: 0, d: 0 }, use: this.stage.playerPos().clone(), face: this.stage.playerPos().clone().add(new THREE.Vector3(0, 0, 1)) }, action: a });
+    else this.enqueue({ kind: 'object', obj: { id: 'self', label: tr("Self"), actions: [], mesh: new THREE.Group(), footprint: { x: 0, z: 0, w: 0, d: 0 }, use: this.stage.playerPos().clone(), face: this.stage.playerPos().clone().add(new THREE.Vector3(0, 0, 1)) }, action: a });
   }
 
   /** Abandon the current action, refunding the unused share of anything it cost. */
@@ -279,7 +302,7 @@ export class Game {
       if (this.running?.job !== job) return;
       if (job.kind === 'walk') return this.finish();
       if (job.kind === 'object' && !payForAction(this.s, job.action)) {
-        toast('Not enough money', 'bad');
+        toast(tr("Not enough money"), 'bad');
         return this.finish(true);
       }
       this.running.phase = 'doing';
@@ -317,7 +340,7 @@ export class Game {
       this.stage.bubble(r.job.npc.id, res.good ? '😊' : '😕', 1600);
       toast(res.text, res.good ? 'good' : 'bad', 2600);
       this.celebrate(goalsOnSocial(s, res.good));
-      if (res.lesson && s.report.lessons.includes(res.lesson)) toast(`📓 Lesson unlocked`, 'lesson', 2000);
+      if (res.lesson && s.report.lessons.includes(res.lesson)) toast(tr("📓 Lesson unlocked"), 'lesson', 2000);
     }
   }
 
@@ -361,6 +384,7 @@ export class Game {
     this.dropRunning();
     if (this.scene) this.celebrate(goalsOnLeave(s, this.scene.id));
     s.pickIndex += 1;
+    s.midScene = false;
     save(s);
     if (s.pickIndex < s.plan.length) return this.enterScene();
     this.mode = 'modal';
@@ -383,9 +407,9 @@ export class Game {
   private celebrate(goals: DailyGoal[]) {
     for (const g of goals) {
       const reward = Object.entries(g.reward).map(([k, v]) => `+${v} ${({ physical: '💪', appearance: '✨', intelligence: '🧠', eq: '💛' } as Record<string, string>)[k]}`).join(' ');
-      toast(`✅ Goal complete: ${g.text}  ${reward} ⭐`, 'good', 3400);
+      toast(tr("✅ Goal complete: {text}  {reward} ⭐", { text: tr(g.text), reward: reward }), 'good', 3400);
     }
-    for (const lg of checkLifeGoals(this.s)) toast(`🏆 Life goal achieved: ${lg.text}!`, 'lesson', 4200);
+    for (const lg of checkLifeGoals(this.s)) toast(tr("🏆 Life goal achieved: {text}!", { text: lg.text }), 'lesson', 4200);
     if (goals.length) this.refreshGoalMarkers();
   }
 
@@ -398,10 +422,10 @@ export class Game {
     if (g.kind === 'social') {
       const me = this.stage.playerPos();
       const near = this.present.filter((n) => n.vibe !== 'mentor' || this.present.length === 1).sort((a, b) => (this.stage.distanceTo(a.id, me) ?? 99) - (this.stage.distanceTo(b.id, me) ?? 99))[0];
-      if (!near) return toast('Nobody to chat with here. Try a busier place.', 'neutral');
+      if (!near) return toast(tr("Nobody to chat with here. Try a busier place."), 'neutral');
       return this.enqueue({ kind: 'social', npc: near, social: 'talk' });
     }
-    if (g.kind === 'sober') return toast('🧠 Just enjoy the party without letting your Impairment climb past 30. It completes when you leave.', 'neutral', 4200);
+    if (g.kind === 'sober') return toast(tr("🧠 Just enjoy the party without letting your Impairment climb past 30. It completes when you leave."), 'neutral', 4200);
     const o = objectId ? this.scene.objects.find((x) => x.id === objectId) : this.bestObjectFor(g);
     const a = o && g.actions.map((x) => ACTIONS[x]).find((x) => x && o.actions.includes(x.id));
     if (o && a) {
@@ -409,8 +433,8 @@ export class Game {
       closeRadial();
       return this.enqueue({ kind: 'object', obj: o, action: a });
     }
-    const where = g.scene ? SCENE_TITLE[g.scene] : 'another place';
-    toast(`You can do “${g.text}” at ${where} later today.`, 'neutral', 3200);
+    const where = g.scene ? sceneLabel(g.scene) : tr('another place');
+    toast(tr("You can do “{text}” at {where} later today.", { text: tr(g.text), where: where }), 'neutral', 3200);
   }
 
   private refreshGoalMarkers() {
@@ -501,7 +525,7 @@ export class Game {
     tickNeeds(s, minutes);
     const before = s.sceneMinutesLeft;
     s.sceneMinutesLeft -= minutes;
-    if (before > 30 && s.sceneMinutesLeft <= 30) toast('⏰ 30 minutes left here', 'neutral', 2200);
+    if (before > 30 && s.sceneMinutesLeft <= 30) toast(tr("⏰ 30 minutes left here"), 'neutral', 2200);
     if (!steering && !this.running && this.queue.length) this.startNext();
     const r = this.running;
     if (r && r.phase === 'doing') {
@@ -530,7 +554,7 @@ export class Game {
     }
     const finishing = this.running?.phase === 'doing' && s.sceneMinutesLeft > -120;
     if (s.sceneMinutesLeft <= 0 && !this.event && !finishing) {
-      toast('⏰ Time to move on', 'neutral', 1500);
+      toast(tr("⏰ Time to move on"), 'neutral', 1500);
       this.leaveScene();
     }
   }
@@ -541,22 +565,21 @@ export class Game {
     const queue = this.queue.map((j, i) => {
       const progress = i === 0 && this.running?.phase === 'doing' ? this.running.done / (j.kind === 'object' ? j.action.minutes : SOCIAL.find((x) => j.kind === 'social' && x.id === j.social)?.minutes ?? 10) : 0;
       if (j.kind === 'object') return { icon: j.action.icon, label: j.action.label, progress };
-      if (j.kind === 'social') return { icon: SOCIAL.find((x) => x.id === j.social)?.icon ?? '💬', label: `${j.social} with ${j.npc.name}`, progress };
-      return { icon: '👣', label: 'Walk', progress };
+      if (j.kind === 'social') return { icon: SOCIAL.find((x) => x.id === j.social)?.icon ?? '💬', label: tr("{social} with {name}", { social: SOCIAL.find((x) => x.id === j.social)?.label ?? j.social, name: j.npc.name }), progress };
+      return { icon: '👣', label: tr("Walk"), progress };
     });
-    return { scene: this.scene?.title ?? '', slot: pick?.slot ?? '', speed: this.speed, minutesLeft: Math.max(0, s.sceneMinutesLeft), queue };
+    return { scene: this.scene?.title ?? '', slot: pick ? slotLabel(pick.slot) : '', speed: this.speed, minutesLeft: Math.max(0, s.sceneMinutesLeft), queue };
   }
 }
 
-const SCENE_TITLE: Record<SceneId, string> = { home: 'home', school: 'school', library: 'the library', gym: 'the gym', park: 'the park', mall: 'the mall', work: 'the café', party: 'the party', pub: 'the bar' };
 
 const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
 
 function whyNot(s: GameState, a: ActionDef): string {
-  if (a.minAge !== undefined && s.player.age < a.minAge) return `Age ${a.minAge}+`;
-  if (a.money && s.money < -a.money) return 'Not enough money';
-  if (a.gate) return `Needs ${Object.entries(a.gate).map(([k, v]) => `${k === 'eq' ? 'EQ' : k} ${v}`).join(', ')}`;
-  return 'Unavailable';
+  if (a.minAge !== undefined && s.player.age < a.minAge) return tr("Age {minAge}+", { minAge: a.minAge });
+  if (a.money && s.money < -a.money) return tr("Not enough money");
+  if (a.gate) return tr("Needs {join}", { join: Object.entries(a.gate).map(([k, v]) => `${attrLabel(k as Attr)} ${v}`).join(', ') });
+  return tr("Unavailable");
 }
 
 function demoPerson() {

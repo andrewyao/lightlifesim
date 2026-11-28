@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { netWorth } from './attributes';
 import type { Attributes, GameState, Gender, Look, Npc, Person, Vibe } from './types';
 
@@ -68,7 +69,7 @@ export function newGame(player: Omit<Person, 'id' | 'age' | 'attrs'>, seed = Dat
     ownedItems: [],
     flags: [],
     lessons: [],
-    log: [{ age, text: 'Started high school.', tone: 'neutral' }],
+    log: [{ age, text: tr("Started high school."), tone: 'neutral' }],
     day: 1,
     clock: 7 * 60,
     stage: 'teen',
@@ -93,6 +94,7 @@ export function newGame(player: Omit<Person, 'id' | 'age' | 'attrs'>, seed = Dat
     lifeGoalsDone: [],
     stars: 0,
     peakImpairment: 0,
+    midScene: false,
   };
   s.report.moneyBefore = netWorth(s);
   return s;

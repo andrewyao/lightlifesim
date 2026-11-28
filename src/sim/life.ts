@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { applyAttrs, clamp, lifespan, mood, netWorth } from './attributes';
 import { rng } from './rng';
 import type { GameState, LogEntry, Slot, Stage } from './types';
@@ -39,13 +40,13 @@ export interface Job {
 }
 
 export const JOBS: Job[] = [
-  { id: 'barista', title: 'Café barista', salary: 26000, needs: () => true },
-  { id: 'retail', title: 'Retail associate', salary: 29000, needs: (s) => s.player.attrs.eq >= 30 },
-  { id: 'electrician', title: 'Electrician', salary: 62000, needs: (s) => s.education === 'trade' },
-  { id: 'nurse', title: 'Nurse', salary: 75000, needs: (s) => s.education === 'college' && s.player.attrs.eq >= 50 },
-  { id: 'analyst', title: 'Business analyst', salary: 78000, needs: (s) => s.education === 'college' },
-  { id: 'engineer', title: 'Software engineer', salary: 115000, needs: (s) => s.education === 'college' && s.player.attrs.intelligence >= 70 },
-  { id: 'manager', title: 'Team manager', salary: 130000, needs: (s) => s.education !== 'none' && s.player.attrs.eq >= 65 && s.player.attrs.intelligence >= 55 },
+  { id: 'barista', title: tr("Café barista"), salary: 26000, needs: () => true },
+  { id: 'retail', title: tr("Retail associate"), salary: 29000, needs: (s) => s.player.attrs.eq >= 30 },
+  { id: 'electrician', title: tr("Electrician"), salary: 62000, needs: (s) => s.education === 'trade' },
+  { id: 'nurse', title: tr("Nurse"), salary: 75000, needs: (s) => s.education === 'college' && s.player.attrs.eq >= 50 },
+  { id: 'analyst', title: tr("Business analyst"), salary: 78000, needs: (s) => s.education === 'college' },
+  { id: 'engineer', title: tr("Software engineer"), salary: 115000, needs: (s) => s.education === 'college' && s.player.attrs.intelligence >= 70 },
+  { id: 'manager', title: tr("Team manager"), salary: 130000, needs: (s) => s.education !== 'none' && s.player.attrs.eq >= 65 && s.player.attrs.intelligence >= 55 },
 ];
 
 /** Best job you qualify for; appearance and EQ help in interviews, records and addiction hurt. */
@@ -132,9 +133,9 @@ export type DeathCheck = { died: false } | { died: true; cause: string };
 export function checkDeath(s: GameState): DeathCheck {
   const age = s.player.age;
   const span = lifespan(s);
-  if (age > span + 3 || (age > span && rng(s) < 0.5)) return { died: true, cause: 'old age' };
-  if (s.flags.includes('addicted') && age > 18 && rng(s) < 0.015 * YEARS_PER_DAY[s.stage] * 12) return { died: true, cause: 'an overdose' };
-  if (age > 50 && s.player.attrs.physical < 15 && rng(s) < 0.04 * YEARS_PER_DAY[s.stage]) return { died: true, cause: 'a heart attack' };
+  if (age > span + 3 || (age > span && rng(s) < 0.5)) return { died: true, cause: tr("old age") };
+  if (s.flags.includes('addicted') && age > 18 && rng(s) < 0.015 * YEARS_PER_DAY[s.stage] * 12) return { died: true, cause: tr("an overdose") };
+  if (age > 50 && s.player.attrs.physical < 15 && rng(s) < 0.04 * YEARS_PER_DAY[s.stage]) return { died: true, cause: tr("a heart attack") };
   return { died: false };
 }
 
@@ -154,7 +155,7 @@ export function endDay(s: GameState): boolean {
     s.sleepDebt += 1;
     s.flags.push('skippedSleep');
     applyAttrs(s, { physical: -0.6, intelligence: -0.3 });
-    log(s, `Only ${hours} hours of sleep.`, 'bad');
+    log(s, tr("Only {hours} hours of sleep.", { hours: hours }), 'bad');
     if (s.sleepDebt >= 2) unlock(s, 'sleep');
   } else s.sleepDebt = Math.max(0, s.sleepDebt - 1);
 
@@ -162,7 +163,7 @@ export function endDay(s: GameState): boolean {
     s.flags.push('hungover');
     s.needs.energy = clamp(s.needs.energy - 25);
     s.needs.hunger = clamp(s.needs.hunger - 15);
-    log(s, 'You wake up with a pounding hangover.', 'bad');
+    log(s, tr("You wake up with a pounding hangover."), 'bad');
     unlock(s, 'alcohol');
   }
   s.impairment = 0;
@@ -193,9 +194,9 @@ export function endDay(s: GameState): boolean {
   if (prev === 'young' && s.stage === 'adult') {
     const job = bestJob(s);
     s.job = job.id;
-    log(s, `Started a career as a ${job.title} ($${s.salary.toLocaleString()}/yr).`, 'good');
+    log(s, tr("Started a career as a {title} (${toLocaleString}/yr).", { title: job.title, toLocaleString: s.salary.toLocaleString() }), 'good');
   }
-  if (prev !== 'retired' && s.stage === 'retired') log(s, 'Retired. Time to enjoy what you built.', 'neutral');
+  if (prev !== 'retired' && s.stage === 'retired') log(s, tr("Retired. Time to enjoy what you built."), 'neutral');
 
   const d = checkDeath(s);
   if (d.died) {
@@ -215,7 +216,7 @@ export function giveRaise(s: GameState, pct: number) {
 export function die(s: GameState, cause: string) {
   s.alive = false;
   s.causeOfDeath = cause;
-  log(s, `Died from ${cause}.`, 'bad');
+  log(s, tr("Died from {cause}.", { cause: cause }), 'bad');
 }
 
 export function startDayReport(s: GameState) {

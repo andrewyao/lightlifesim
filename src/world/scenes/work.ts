@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import * as THREE from 'three';
 import { backWalls, box, cyl, floor, group, mat, obj, plant, rug, sphere, windowOn } from '../kit';
 import type { SceneBuilder, SceneObject } from './types';
@@ -51,7 +52,7 @@ export const buildWork: SceneBuilder = () => {
   const pastries = ['#d4a373', '#e76f51', '#f4a261', '#bc6c25'];
   pastries.forEach((c, i) => counter.add(sphere(0.1, c, 0.5 + i * 0.26, 1.28, 0.05)));
   (counter.children[5] as THREE.Mesh).material = new THREE.MeshStandardMaterial({ color: '#e8f6ff', transparent: true, opacity: 0.45, roughness: 0.1 });
-  objects.push(obj('register', 'Register', ['shift', 'helpCustomer'], counter, -1, -4.2, 4.0, 1.0, [-1, -5.6]));
+  objects.push(obj('register', tr("Register"), ['shift', 'helpCustomer'], counter, -1, -4.2, 4.0, 1.0, [-1, -5.6]));
 
   const espresso = group(
     box(1.8, 0.95, 0.6, '#5c3d2e'),
@@ -63,7 +64,7 @@ export const buildWork: SceneBuilder = () => {
     cyl(0.07, 0.06, 0.14, '#ffffff', -0.5, 1.01, 0.26, 10),
     cyl(0.16, 0.16, 0.35, '#bc6c25', 0.55, 1.0, 0, 12),
   );
-  objects.push(obj('espresso', 'Espresso Machine', ['shift'], espresso, 2.4, -6.65, 1.8, 0.7, [2.4, -5.7]));
+  objects.push(obj('espresso', tr("Espresso Machine"), ['shift'], espresso, 2.4, -6.65, 1.8, 0.7, [2.4, -5.7]));
 
   const door = group(
     box(1.2, 2.3, 0.12, '#6b4f3a'),
@@ -71,15 +72,15 @@ export const buildWork: SceneBuilder = () => {
     sphere(0.06, '#e9c46a', 0.45, 1.05, 0.1),
   );
   door.rotation.y = Math.PI / 2;
-  objects.push(obj('office', "Manager's Office", ['askRaise'], door, -6.9, -1.4, 0.2, 1.2, [-6.0, -1.4]));
+  objects.push(obj('office', tr("Manager's Office"), ['askRaise'], door, -6.9, -1.4, 0.2, 1.2, [-6.0, -1.4]));
 
-  objects.push(obj('table1', 'Café Table', ['eat'], cafeTable('#ffffff', '#e07a5f'), 3, 1.2, 2.2, 1.0, [3, 2.3]));
-  objects.push(obj('table2', 'Café Table', ['eat'], cafeTable('#fefae0', '#3d5a80'), -2.6, 3.4, 2.2, 1.0, [-2.6, 4.5]));
-  objects.push(obj('table3', 'Window Table', ['eat'], cafeTable('#ffffff', '#81b29a'), 4.4, -2.2, 2.2, 1.0, [4.4, -1.1]));
+  objects.push(obj('table1', tr("Café Table"), ['eat'], cafeTable('#ffffff', '#e07a5f'), 3, 1.2, 2.2, 1.0, [3, 2.3]));
+  objects.push(obj('table2', tr("Café Table"), ['eat'], cafeTable('#fefae0', '#3d5a80'), -2.6, 3.4, 2.2, 1.0, [-2.6, 4.5]));
+  objects.push(obj('table3', tr("Window Table"), ['eat'], cafeTable('#ffffff', '#81b29a'), 4.4, -2.2, 2.2, 1.0, [4.4, -1.1]));
 
   return {
     id: 'work',
-    title: 'Café Job',
+    title: tr("Café Job"),
     root,
     objects,
     half,

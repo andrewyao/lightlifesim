@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import * as THREE from 'three';
 import { backWalls, box, cyl, floor, group, lamp, obj, plant, rug, sphere, windowOn } from '../kit';
 import type { SceneBuilder, SceneObject } from './types';
@@ -19,7 +20,7 @@ export const buildHome: SceneBuilder = ({ ownedItems }) => {
     box(1.6, 0.25, 0.55, '#ffffff', 0, 0.75, -1.0),
     box(2.2, 1.2, 0.2, comfy ? '#4b3570' : '#6e523b', 0, 0, -1.5),
   );
-  objects.push(obj('bed', comfy ? 'Comfy Bed' : 'Bed', ['nap', 'scroll'], bed, -4.8, -4.8, 2.2, 3.2, [-3.3, -4.4]));
+  objects.push(obj('bed', comfy ? tr("Comfy Bed") : tr("Bed"), ['nap', 'scroll'], bed, -4.8, -4.8, 2.2, 3.2, [-3.3, -4.4]));
 
   const kitchen = group(
     box(3.4, 0.95, 0.9, '#f4f1ea'),
@@ -29,7 +30,7 @@ export const buildHome: SceneBuilder = ({ ownedItems }) => {
     cyl(0.18, 0.18, 0.05, '#bbb', -0.3, 1.03, 0),
     box(0.06, 0.5, 0.06, '#999', 2.65, 1.1, 0.46),
   );
-  objects.push(obj('kitchen', 'Kitchen', ['eat', 'junk'], kitchen, 1.5, -6.3, 4.4, 1.0));
+  objects.push(obj('kitchen', tr("Kitchen"), ['eat', 'junk'], kitchen, 1.5, -6.3, 4.4, 1.0));
 
   const shower = group(
     box(1.5, 0.15, 1.5, '#ffffff'),
@@ -38,7 +39,7 @@ export const buildHome: SceneBuilder = ({ ownedItems }) => {
     sphere(0.14, '#c0c0c0', -0.45, 2.25, -0.55),
   );
   (shower.children[1] as THREE.Mesh).material = new THREE.MeshStandardMaterial({ color: '#cfe8ff', transparent: true, opacity: 0.35 });
-  objects.push(obj('shower', 'Shower', ['shower'], shower, -6.0, 4.8, 1.5, 1.5, [-4.8, 4.8]));
+  objects.push(obj('shower', tr("Shower"), ['shower'], shower, -6.0, 4.8, 1.5, 1.5, [-4.8, 4.8]));
 
   const desk = group(
     box(2.0, 0.08, 1.0, '#a9774f', 0, 0.75, 0),
@@ -48,7 +49,7 @@ export const buildHome: SceneBuilder = ({ ownedItems }) => {
     box(0.25, 0.3, 0.2, '#e85d75', 0.6, 0.83, -0.2),
     box(0.6, 0.9, 0.6, '#3b4a6b', 0, 0, 0.9),
   );
-  objects.push(obj('desk', 'Study Desk', ['homework', 'callFamily'], desk, 5.4, -3.0, 2.0, 1.2, [5.4, -1.6]));
+  objects.push(obj('desk', tr("Study Desk"), ['homework', 'callFamily'], desk, 5.4, -3.0, 2.0, 1.2, [5.4, -1.6]));
 
   const couch = group(
     box(2.8, 0.5, 1.0, '#5aa17f'),
@@ -57,26 +58,26 @@ export const buildHome: SceneBuilder = ({ ownedItems }) => {
     box(0.3, 0.75, 1.0, '#4c8c6d', 1.3, 0, 0),
     box(0.6, 0.15, 0.6, '#ffd166', -0.6, 0.5, 0.05),
   );
-  objects.push(obj('couch', 'Couch', ['videoGames', 'scroll', 'callFamily'], couch, 1.0, 1.0, 2.8, 1.0, [1.0, 2.2]));
+  objects.push(obj('couch', tr("Couch"), ['videoGames', 'scroll', 'callFamily'], couch, 1.0, 1.0, 2.8, 1.0, [1.0, 2.2]));
 
   if (ownedItems.includes('tv')) {
     const tv = group(box(1.6, 0.5, 0.5, '#333'), box(2.4, 1.3, 0.1, '#111', 0, 0.55, 0));
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.15), new THREE.MeshStandardMaterial({ color: '#5fd3ff', emissive: '#3aa0ff', emissiveIntensity: 0.7 }));
     screen.position.set(0, 1.2, 0.06);
     tv.add(screen);
-    objects.push(obj('tv', 'Big TV', ['watchTv', 'videoGames'], tv, 1.0, 4.6, 2.4, 0.6, [1.0, 2.9]));
+    objects.push(obj('tv', tr("Big TV"), ['watchTv', 'videoGames'], tv, 1.0, 4.6, 2.4, 0.6, [1.0, 2.9]));
     tv.rotation.y = Math.PI;
   }
   if (ownedItems.includes('bookshelf')) {
     const shelf = group(box(1.8, 2.2, 0.5, '#7a5236'));
     const colors = ['#e76f51', '#2a9d8f', '#e9c46a', '#264653', '#f4a261', '#8ab17d'];
     for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) shelf.add(box(0.2, 0.5, 0.35, colors[(i + r) % 6], -0.6 + i * 0.24, 0.2 + r * 0.68, 0.1, 0.02));
-    objects.push(obj('bookshelf', 'Bookshelf', ['read'], shelf, -6.6, -0.8, 0.5, 1.8, [-5.6, -0.8]));
+    objects.push(obj('bookshelf', tr("Bookshelf"), ['read'], shelf, -6.6, -0.8, 0.5, 1.8, [-5.6, -0.8]));
     shelf.rotation.y = Math.PI / 2;
   }
   if (ownedItems.includes('treadmill')) {
     const tm = group(box(0.9, 0.2, 2.0, '#333'), box(0.7, 0.04, 1.8, '#555', 0, 0.2, 0), box(0.08, 1.2, 0.08, '#777', -0.4, 0, -0.9), box(0.08, 1.2, 0.08, '#777', 0.4, 0, -0.9), box(0.9, 0.3, 0.25, '#e63946', 0, 1.2, -0.9));
-    objects.push(obj('treadmill', 'Treadmill', ['treadmill'], tm, 5.6, 3.5, 0.9, 2.0, [4.4, 3.5]));
+    objects.push(obj('treadmill', tr("Treadmill"), ['treadmill'], tm, 5.6, 3.5, 0.9, 2.0, [4.4, 3.5]));
   }
   if (ownedItems.includes('computer')) {
     const pc = group(box(0.9, 0.6, 0.08, '#222', 0, 0.83, -0.3));
@@ -93,14 +94,14 @@ export const buildHome: SceneBuilder = ({ ownedItems }) => {
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.7), new THREE.MeshStandardMaterial({ color: '#dfefff', metalness: 0.9, roughness: 0.05 }));
     glass.position.set(0, 0.95, 0.06);
     mirror.add(glass);
-    objects.push(obj('mirror', 'Mirror', ['groom', 'practiceSpeech'], mirror, -2.0, -6.8, 1.0, 0.2, [-2.0, -5.9]));
+    objects.push(obj('mirror', tr("Mirror"), ['groom', 'practiceSpeech'], mirror, -2.0, -6.8, 1.0, 0.2, [-2.0, -5.9]));
   } else {
     objects.find((o) => o.id === 'shower')!.actions.push('groom');
   }
 
   return {
     id: 'home',
-    title: 'Home',
+    title: tr("Home"),
     root,
     objects,
     half,

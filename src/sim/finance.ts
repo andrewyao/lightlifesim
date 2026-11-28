@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { ITEMS } from './actions';
 import { log, unlock } from './life';
 import type { GameState, Holdings } from './types';
@@ -5,9 +6,9 @@ import type { GameState, Holdings } from './types';
 export type Account = 'savings' | 'index' | 'crypto';
 
 export const ACCOUNTS: { id: Account; label: string; icon: string; blurb: string }[] = [
-  { id: 'savings', label: 'Savings account', icon: '🏦', blurb: '~3%/yr, never drops.' },
-  { id: 'index', label: 'Index fund', icon: '📈', blurb: '~7%/yr long-run, bumpy short-term.' },
-  { id: 'crypto', label: 'Meme coin', icon: '🪙', blurb: 'Could 10× or go to zero.' },
+  { id: 'savings', label: tr("Savings account"), icon: '🏦', blurb: tr("~3%/yr, never drops.") },
+  { id: 'index', label: tr("Index fund"), icon: '📈', blurb: tr("~7%/yr long-run, bumpy short-term.") },
+  { id: 'crypto', label: tr("Meme coin"), icon: '🪙', blurb: tr("Could 10× or go to zero.") },
 ];
 
 export function invest(s: GameState, acct: Account, amount: number): boolean {
@@ -45,8 +46,8 @@ export function payDebt(s: GameState): boolean {
 }
 
 export const BIG_BUYS: { id: keyof Holdings; label: string; icon: string; price: number; value: number; minAge: number; blurb: string }[] = [
-  { id: 'car', label: 'Used car', icon: '🚗', price: 9000, value: 9000, minAge: 16, blurb: 'Loses ~15% value a year.' },
-  { id: 'house', label: 'House (20% down)', icon: '🏡', price: 60000, value: 300000, minAge: 21, blurb: 'Appreciates ~4%/yr, cuts rent. $240k mortgage.' },
+  { id: 'car', label: tr("Used car"), icon: '🚗', price: 9000, value: 9000, minAge: 16, blurb: tr("Loses ~15% value a year.") },
+  { id: 'house', label: tr("House (20% down)"), icon: '🏡', price: 60000, value: 300000, minAge: 21, blurb: tr("Appreciates ~4%/yr, cuts rent. $240k mortgage.") },
 ];
 
 export function bigBuy(s: GameState, id: keyof Holdings): boolean {
@@ -55,7 +56,7 @@ export function bigBuy(s: GameState, id: keyof Holdings): boolean {
   s.money -= b.price;
   s.holdings[id] += b.value;
   if (id === 'house') s.holdings.debt += b.value - b.price;
-  log(s, `Bought a ${b.label.toLowerCase()}.`, 'good');
+  log(s, tr("Bought a {toLowerCase}.", { toLowerCase: b.label.toLowerCase() }), 'good');
   return true;
 }
 
@@ -64,7 +65,7 @@ export function buyItem(s: GameState, id: string): boolean {
   if (!it || s.ownedItems.includes(id) || s.money < it.price) return false;
   s.money -= it.price;
   s.ownedItems.push(id);
-  log(s, `Bought a ${it.label.toLowerCase()} for home.`, 'neutral');
+  log(s, tr("Bought a {toLowerCase} for home.", { toLowerCase: it.label.toLowerCase() }), 'neutral');
   if (s.money < 50) unlock(s, 'impulse');
   return true;
 }

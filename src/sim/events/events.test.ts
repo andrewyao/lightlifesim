@@ -63,6 +63,7 @@ function fixture(impairment: number): GameState {
     lifeGoalsDone: [],
     stars: 0,
     peakImpairment: 0,
+    midScene: false,
   };
 }
 
