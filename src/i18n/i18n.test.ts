@@ -33,7 +33,7 @@ describe('i18n', () => {
         expect(keys.filter((k) => cat[k] && placeholders(cat[k]).join() !== placeholders(k).join())).toEqual([]);
       });
       it('contains Chinese, not leftover English', () => {
-        expect(keys.filter((k) => cat[k] && !/[一-鿿]/.test(cat[k]) && /[A-Za-z]{4,}/.test(k))).toEqual([]);
+        expect(keys.filter((k) => cat[k] && !/[一-鿿]/.test(cat[k]) && /[A-Za-z]{4,}/.test(k.replace(/\{\w+\}/g, '')))).toEqual([]);
       });
     });
   }

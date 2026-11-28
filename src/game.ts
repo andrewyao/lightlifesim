@@ -568,7 +568,7 @@ export class Game {
       if (j.kind === 'social') return { icon: SOCIAL.find((x) => x.id === j.social)?.icon ?? '💬', label: tr("{social} with {name}", { social: SOCIAL.find((x) => x.id === j.social)?.label ?? j.social, name: j.npc.name }), progress };
       return { icon: '👣', label: tr("Walk"), progress };
     });
-    return { scene: this.scene?.title ?? '', slot: pick ? slotLabel(pick.slot) : '', speed: this.speed, minutesLeft: Math.max(0, s.sceneMinutesLeft), queue };
+    return { scene: this.scene?.title ?? '', sceneId: this.scene?.id, slot: pick ? slotLabel(pick.slot) : '', speed: this.speed, minutesLeft: Math.max(0, s.sceneMinutesLeft), minutesTotal: SCENE_MINUTES, part: s.pickIndex + 1, parts: s.plan.length, queue };
   }
 }
 

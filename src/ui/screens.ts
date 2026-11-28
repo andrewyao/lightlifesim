@@ -5,7 +5,8 @@ import { LESSONS, LESSON_BY_ID } from '../sim/lessons';
 import { commitPlan, optionsFor, slotsToday, type PlanOption } from '../sim/planner';
 import { EYES, HAIRS, HAIR_STYLES, PANTS, SHIRTS, SKINS } from '../sim/state';
 import { ATTRS, type GameState, type Gender, type Look, type Slot } from '../sim/types';
-import { hairStyleLabel } from '../i18n/labels';
+import { hairStyleLabel, sceneLabel } from '../i18n/labels';
+import { makeDailyGoals } from '../sim/goals';
 import { languageSegment } from './language';
 import { createAvatar } from '../world/avatar';
 import { ATTR_META } from './hud';
@@ -121,6 +122,7 @@ export function plannerScreen(s: GameState, onDone: () => void) {
   const cols = h('div', { class: 'plan-cols' });
   const go = h('button', { class: 'btn primary big', disabled: true, onclick: () => { commitPlan(s, slots.map((sl) => chosen.get(sl)!)); onDone(); } }, tr("Start the day →"));
   const weekday = slots.length === 3;
+  const goalsPreview = h('div', { class: 'plan-goals' });
   // Phones show the day as an accordion: one part of the day open at a time, the rest collapsed to their pick.
   let open: Slot | null = null;
   const firstOpen = () => slots.find((sl) => !chosen.has(sl)) ?? null;
@@ -150,6 +152,23 @@ export function plannerScreen(s: GameState, onDone: () => void) {
       );
     }));
     go.disabled = slots.some((sl) => !chosen.has(sl));
+    drawGoals();
+  };
+
+  // The day's goals come from the plan, so show them as the plan takes shape.
+  const drawGoals = () => {
+    const picks = slots.filter((sl) => chosen.has(sl)).map((sl) => chosen.get(sl)!);
+    const goals = makeDailyGoals({ ...s, plan: picks.map(({ scene, slot, label, withNpc }) => ({ scene, slot, label, withNpc })) });
+    const missing = slots.length - picks.length;
+    goalsPreview.replaceChildren(
+      h('div', { class: 'plan-goals-head' }, h('b', null, tr("🎯 Today's goals")), h('span', { class: 'muted' }, tr('{n} goals', { n: goals.length }))),
+      h('div', { class: 'plan-goals-list' }, ...goals.map((g) => h('div', { class: 'plan-goal' },
+        h('span', { class: 'pg-icon' }, g.icon),
+        h('span', { class: 'pg-text' }, tr(g.text)),
+        h('span', { class: 'pg-where' }, g.scene ? tr('📍 {place}', { place: sceneLabel(g.scene) }) : tr('📍 anywhere')),
+      ))),
+      h('p', { class: 'plan-goals-note' }, missing ? tr('Pick {n} more to see every goal.', { n: missing }) : tr('Each place has a timer. Finish its goal before time runs out!')),
+    );
   };
   draw();
   open = firstOpen();
@@ -164,6 +183,7 @@ export function plannerScreen(s: GameState, onDone: () => void) {
           h('p', { class: 'aim' }, tr("🎯 Grow all five — 💪 Physical ✨ Appearance 🧠 Intelligence 💛 EQ 💰 Assets. Each place grows different ones, and each plan comes with goals for the day.")),
           h('div', { class: 'aim-stats' }, ...ATTRS.map((k) => h('span', { class: 'tag' }, `${ATTR_META[k].icon} ${Math.round(s.player.attrs[k])}`)), h('span', { class: 'tag' }, `💰 ${money(netWorth(s))}`)),
         ),
+        goalsPreview,
         cols,
         go,
       ),
