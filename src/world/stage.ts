@@ -6,7 +6,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { SimCamera } from './camera';
 import { createAvatar, type Avatar, type Pose } from './avatar';
-import { findPath, makeGrid, type Grid } from './pathfinding';
+import { findPath, isBlocked, makeGrid, steerDir, type Grid } from './pathfinding';
 import type { BuiltScene, Lighting, SceneObject } from './scenes/types';
 import type { Npc, Person } from '../sim/types';
 
@@ -68,6 +68,9 @@ export class Stage {
   private marker: THREE.Mesh;
   private bubbles: Bubble[] = [];
   impairment = 0;
+  private youTag: HTMLDivElement;
+  private ripples: { mesh: THREE.Mesh; age: number }[] = [];
+  private steering = false;
   readonly mobile: boolean;
   onPick: (hit: { kind: 'object'; obj: SceneObject; x: number; y: number } | { kind: 'npc'; id: string; x: number; y: number } | { kind: 'ground'; point: THREE.Vector3 } | { kind: 'self'; x: number; y: number }) => void = () => {};
 
@@ -96,12 +99,16 @@ export class Stage {
     this.composer.addPass(this.impairPass);
     this.composer.addPass(new OutputPass());
 
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.55, 32), new THREE.MeshBasicMaterial({ color: '#7cf3c0', transparent: true, opacity: 0.85, depthWrite: false }));
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.72, 40), new THREE.MeshBasicMaterial({ color: '#ffd84d', transparent: true, opacity: 0.9, depthWrite: false }));
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.position.y = 0.03;
-    this.marker = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.32, 4), new THREE.MeshStandardMaterial({ color: '#7cf3c0', emissive: '#3fe0a0', emissiveIntensity: 0.8 }));
+    this.marker = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.5, 4), new THREE.MeshStandardMaterial({ color: '#ffd84d', emissive: '#ffb800', emissiveIntensity: 1.2 }));
     this.marker.rotation.x = Math.PI;
 
+    this.youTag = document.createElement('div');
+    this.youTag.className = 'you-tag';
+    this.youTag.hidden = true;
+    bubbleLayer.appendChild(this.youTag);
     addEventListener('resize', () => this.resize());
     this.resize();
   }
@@ -128,6 +135,9 @@ export class Stage {
     this.camera.focus(built.spawn);
 
     const me = this.addActor(player.id, player, built.spawn);
+    this.youTag.textContent = `${player.name || 'You'} · you`;
+    this.youTag.hidden = !player.name;
+    this.ripples = [];
     me.root.add(this.ring);
     me.root.add(this.marker);
     built.npcSpots.forEach((spot, i) => {
@@ -207,8 +217,44 @@ export class Stage {
       const half = this.current.half - 0.4;
       ground.x = THREE.MathUtils.clamp(ground.x, -half, half);
       ground.z = THREE.MathUtils.clamp(ground.z, -half, half);
+      this.ripple(ground);
       this.onPick({ kind: 'ground', point: ground });
     }
+  }
+
+  /** Expanding ring where the player tapped, so a tap visibly means "go here". */
+  ripple(at: THREE.Vector3) {
+    if (!this.current) return;
+    const mesh = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.42, 32), new THREE.MeshBasicMaterial({ color: '#ffd84d', transparent: true, depthWrite: false }));
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(at.x, 0.04, at.z);
+    this.current.root.add(mesh);
+    this.ripples.push({ mesh, age: 0 });
+  }
+
+  /** Direct WASD/arrow movement relative to the camera. Returns false if nothing moved. */
+  steer(fwd: number, right: number, dt: number): boolean {
+    const a = this.actors.get('player');
+    if (!a || !this.grid || (!fwd && !right)) {
+      if (this.steering && a) a.pose = 'idle';
+      this.steering = false;
+      return false;
+    }
+    a.path = [];
+    a.onArrive = undefined;
+    const [dx, dz] = steerDir(this.camera.yaw, fwd, right);
+    const r = a.avatar.root;
+    const step = a.speed * 1.15 * dt * (1 - this.impairment * 0.4);
+    const nx = r.position.x + dx * step;
+    const nz = r.position.z + dz * step;
+    if (!isBlocked(this.grid, nx, nz)) r.position.set(nx, 0, nz);
+    else if (!isBlocked(this.grid, nx, r.position.z)) r.position.x = nx;
+    else if (!isBlocked(this.grid, r.position.x, nz)) r.position.z = nz;
+    r.rotation.y = Math.atan2(dx, dz);
+    a.pose = 'walk';
+    this.steering = true;
+    this.camera.follow = r.position;
+    return true;
   }
 
   walk(id: string, to: THREE.Vector3, face?: THREE.Vector3, onArrive?: () => void) {
@@ -219,6 +265,7 @@ export class Stage {
     a.face = face;
     a.onArrive = onArrive;
     a.pose = 'walk';
+    if (id === 'player') this.camera.follow = a.avatar.root.position;
   }
 
   /** Walk an NPC to stand next to another actor (for conversations). */
@@ -316,7 +363,16 @@ export class Stage {
       }
       a.avatar.update(dt, t, a.pose);
     }
-    this.marker.position.y = 2.55 + Math.sin(t * 3) * 0.08;
+    this.marker.position.y = 2.75 + Math.sin(t * 3) * 0.12;
+    for (const rp of this.ripples) {
+      rp.age += dt;
+      rp.mesh.scale.setScalar(1 + rp.age * 3);
+      (rp.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - rp.age / 0.7);
+      if (rp.age > 0.7) rp.mesh.removeFromParent();
+    }
+    this.ripples = this.ripples.filter((rp) => rp.age <= 0.7);
+    const sp = this.screenOf('player');
+    if (sp && !this.youTag.hidden) this.youTag.style.transform = `translate(${sp.x}px, ${sp.y - 34}px) translate(-50%, -100%)`;
     this.marker.rotation.y = t * 1.5;
     (this.ring.material as THREE.MeshBasicMaterial).opacity = 0.55 + Math.sin(t * 4) * 0.25;
     this.current?.update?.(t);

@@ -13,6 +13,7 @@ import { $, toast } from './ui/dom';
 import { clearOverlay, showEvent, showOutcome } from './ui/eventCard';
 import { createHud, type Hud } from './ui/hud';
 import { closeRadial, openRadial, type RadialOption } from './ui/radial';
+import { showControlsHint } from './ui/hint';
 import { creatorScreen, endScreen, plannerScreen, summaryScreen, titleScreen } from './ui/screens';
 import { SCENES } from './world/scenes';
 import type { BuiltScene, SceneObject } from './world/scenes/types';
@@ -46,6 +47,7 @@ export class Game {
   private mode: 'menu' | 'scene' | 'modal' = 'menu';
   private last = performance.now();
   private t = 0;
+  private keys = new Set<string>();
 
   constructor() {
     this.stage = new Stage($('#viewport'), $('#bubbles'));
@@ -53,8 +55,17 @@ export class Game {
     // a calm backdrop behind menus
     this.stage.load(SCENES.park({ ownedItems: [], age: 14 }), demoPerson(), []);
     this.stage.camera.goalOrbit();
+    addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
+    addEventListener('blur', () => this.keys.clear());
     addEventListener('keydown', (e) => {
       if (this.mode !== 'scene') return;
+      const k = e.key.toLowerCase();
+      if (MOVE_KEYS.has(k)) {
+        e.preventDefault();
+        if (!this.keys.size) this.dropWalking();
+        this.keys.add(k);
+        closeRadial();
+      }
       if (e.key === ' ') this.setSpeed(this.speed ? 0 : 1);
       if (e.key === '1' || e.key === '2' || e.key === '3') this.setSpeed(Number(e.key));
     });
@@ -83,6 +94,8 @@ export class Game {
       cancel: (i) => this.cancel(i),
       toggleFreeWill: () => (this.s.freeWill = !this.s.freeWill),
       changed: () => this.onShopChange(),
+      help: () => showControlsHint(this.stage.mobile, true),
+      findMe: () => this.stage.camera.focus(this.stage.playerPos()),
       quit: () => {
         save(this.s);
         toast('Game saved', 'good');
@@ -119,6 +132,7 @@ export class Game {
     this.present = this.castFor(pick.scene, built, pick.withNpc);
     this.stage.load(built, s.player, this.present);
     this.stage.camera.resetView();
+    this.stage.camera.focus(built.spawn.clone().multiplyScalar(0.75));
     this.mode = 'scene';
     this.hud!.show();
     this.hud!.refreshBody();
@@ -128,6 +142,7 @@ export class Game {
       if (n) setTimeout(() => this.stage.bubble(n.id, `Hey ${s.player.name}! 👋`), 600);
     }
     if (s.queuedEvents.length) setTimeout(() => this.fireQueued(), 900);
+    else showControlsHint(this.stage.mobile);
     if (s.flags.includes('hungover') && s.pickIndex === 0) toast('🤕 Hungover: everything is harder today', 'bad');
   }
 
@@ -215,6 +230,15 @@ export class Game {
     const o = this.scene?.objects.find((x) => x.actions.includes(a.id));
     if (o) this.enqueue({ kind: 'object', obj: o, action: a });
     else this.enqueue({ kind: 'object', obj: { id: 'self', label: 'Self', actions: [], mesh: new THREE.Group(), footprint: { x: 0, z: 0, w: 0, d: 0 }, use: this.stage.playerPos().clone(), face: this.stage.playerPos().clone().add(new THREE.Vector3(0, 0, 1)) }, action: a });
+  }
+
+  /** Keyboard movement takes over from any walk in progress; queued actions wait. */
+  private dropWalking() {
+    if (this.running?.phase === 'walking') {
+      this.running = null;
+      if (this.queue[0]?.kind === 'walk') this.queue.shift();
+    }
+    this.idleMinutes = 0;
   }
 
   private cancel(i: number) {
@@ -362,18 +386,25 @@ export class Game {
     this.t += dt;
     const active = this.mode === 'scene' && !this.event;
     const scale = active ? this.speed : 0;
-    if (active && this.speed > 0) this.simulate(dt * MIN_PER_SEC * this.speed);
+    if (active) {
+      const k = this.keys;
+      const fwd = (k.has('w') || k.has('arrowup') ? 1 : 0) - (k.has('s') || k.has('arrowdown') ? 1 : 0);
+      const right = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
+      if (this.stage.steer(fwd, right, dt)) this.idleMinutes = 0;
+    }
+    if (active && this.speed > 0 && !this.keys.size) this.simulate(dt * MIN_PER_SEC * this.speed);
+    else if (active && this.speed > 0) this.simulate(dt * MIN_PER_SEC * this.speed, true);
     this.stage.impairment += ((this.s?.impairment ?? 0) / 100 - this.stage.impairment) * Math.min(1, dt * 2);
     this.stage.frame(dt, this.t, this.mode === 'menu' ? 1 : scale);
     if (this.mode === 'scene' && this.hud) this.hud.update(this.s, this.hudInfo());
     requestAnimationFrame(this.loop);
   };
 
-  private simulate(minutes: number) {
+  private simulate(minutes: number, steering = false) {
     const s = this.s;
     tickNeeds(s, minutes);
     s.sceneMinutesLeft -= minutes;
-    if (!this.running && this.queue.length) this.startNext();
+    if (!steering && !this.running && this.queue.length) this.startNext();
     const r = this.running;
     if (r && r.phase === 'doing') {
       if (r.job.kind === 'object') {
@@ -388,7 +419,7 @@ export class Game {
         if (r.done >= total) this.finish();
       }
     }
-    if (!this.running && !this.queue.length) {
+    if (!steering && !this.running && !this.queue.length) {
       this.idleMinutes += minutes;
       if (this.idleMinutes > 12) {
         this.idleMinutes = 0;
@@ -417,6 +448,8 @@ export class Game {
     return { scene: this.scene?.title ?? '', slot: pick?.slot ?? '', speed: this.speed, minutesLeft: Math.max(0, s.sceneMinutesLeft), queue };
   }
 }
+
+const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
 
 function whyNot(s: GameState, a: ActionDef): string {
   if (a.minAge !== undefined && s.player.age < a.minAge) return `Age ${a.minAge}+`;

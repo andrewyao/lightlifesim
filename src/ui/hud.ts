@@ -19,6 +19,8 @@ export interface HudHandlers {
   toggleFreeWill(): void;
   changed(): void;
   quit(): void;
+  help(): void;
+  findMe(): void;
 }
 
 const NEED_META: Record<Need, { label: string; icon: string }> = {
@@ -54,14 +56,15 @@ export function createHud(s0: () => GameState, on: HudHandlers) {
   const leaveBtn = h('button', { class: 'leave', onclick: () => on.leave() }, 'Leave ➜');
   const freeWill = h('button', { class: 'chip', onclick: () => on.toggleFreeWill() });
   const menuBtn = h('button', { class: 'chip', onclick: () => on.quit(), title: 'Save & quit' }, '☰');
+  const helpBtn = h('button', { class: 'chip', onclick: () => on.help(), title: 'How to play' }, '❓');
 
   root.append(
     h('div', { class: 'topleft panel' }, where, clock),
     queue,
-    h('div', { class: 'topright' }, h('div', { class: 'panel row' }, cash, menuBtn), h('div', { class: 'panel row speeds' }, ...speedBtns), h('div', { class: 'row' }, freeWill, leaveBtn)),
+    h('div', { class: 'topright' }, h('div', { class: 'panel row' }, cash, helpBtn, menuBtn), h('div', { class: 'panel row speeds' }, ...speedBtns), h('div', { class: 'row' }, freeWill, leaveBtn)),
   );
 
-  const face = h('div', { class: 'face' });
+  const face = h('button', { class: 'face', title: 'Find me', onclick: () => on.findMe() });
   const tabs = h('div', { class: 'tabs' });
   const body = h('div', { class: 'tabbody' });
   const handle = h('button', { class: 'handle', onclick: () => { open = !open; drawer.classList.toggle('open', open); } }, '');

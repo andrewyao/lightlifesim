@@ -120,3 +120,16 @@ function smooth(g: Grid, from: [number, number], pts: [number, number][]): [numb
   }
   return out;
 }
+
+export function isBlocked(g: Grid, x: number, z: number): boolean {
+  if (Math.abs(x) > g.half - 0.3 || Math.abs(z) > g.half - 0.3) return true;
+  return g.blocked[toCell(z, g.half, g.cell, g.n) * g.n + toCell(x, g.half, g.cell, g.n)] === 1;
+}
+
+/** Yaw-relative WASD direction to a world-space unit vector. */
+export function steerDir(yaw: number, fwd: number, right: number): [number, number] {
+  const x = -Math.sin(yaw) * fwd + Math.cos(yaw) * right;
+  const z = -Math.cos(yaw) * fwd - Math.sin(yaw) * right;
+  const len = Math.hypot(x, z) || 1;
+  return [x / len, z / len];
+}

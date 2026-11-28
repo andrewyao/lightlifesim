@@ -1,0 +1,25 @@
+import { h } from './dom';
+
+const KEY = 'lifesim.hintsSeen';
+const SHOW_TIMES = 3;
+
+/** A coach card explaining "which one is me" and how to move. It shows on the first few scenes and can be reopened from the ❓ button. */
+export function showControlsHint(mobile: boolean, force = false) {
+  const seen = Number(localStorage.getItem(KEY) ?? 0);
+  if (!force && seen >= SHOW_TIMES) return;
+  if (!force) localStorage.setItem(KEY, String(seen + 1));
+  document.querySelector('.hint')?.remove();
+  const close = () => card.remove();
+  const card = h('div', { class: 'hint panel' },
+    h('b', null, 'How to play'),
+    h('ul', null,
+      h('li', null, h('span', { class: 'hint-you' }, '▼'), ' The one with the ', h('b', null, 'gold arrow and name tag'), ' is you.'),
+      h('li', null, '👆 ', mobile ? 'Tap the floor to walk there.' : 'Click the floor to walk there, or use WASD / arrow keys.'),
+      h('li', null, '💬 ', mobile ? 'Tap' : 'Click', ' people and objects to see what you can do.'),
+      h('li', null, '🎥 ', mobile ? 'Drag to look around, pinch to zoom, twist with two fingers to rotate.' : 'Drag to look around, scroll to zoom, Q / E or right-drag to rotate.'),
+    ),
+    h('button', { class: 'btn primary sm', onclick: () => { localStorage.setItem(KEY, String(SHOW_TIMES)); close(); } }, 'Got it'),
+  );
+  document.body.append(card);
+  setTimeout(close, 14000);
+}

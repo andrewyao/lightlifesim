@@ -10,7 +10,8 @@ export class SimCamera {
   bounds = 8;
   private goalYaw = this.yaw;
   private goalDist = this.dist;
-  private keys = new Set<string>();
+  /** when set, the camera glides toward this point (the walking player) */
+  follow: THREE.Vector3 | null = null;
   private pointers = new Map<number, { x: number; y: number; sx: number; sy: number; button: number }>();
   private lastTwist = 0;
   private lastPinch = 0;
@@ -31,11 +32,9 @@ export class SimCamera {
     el.addEventListener('dblclick', () => this.onDoubleTap());
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
-      this.keys.add(e.key.toLowerCase());
       if (e.key.toLowerCase() === 'q') this.goalYaw += Math.PI / 4;
       if (e.key.toLowerCase() === 'e') this.goalYaw -= Math.PI / 4;
     });
-    window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
   }
 
   private lastTapAt = 0;
@@ -71,6 +70,7 @@ export class SimCamera {
     } else if (p.button === 2) {
       this.goalYaw -= dx * 0.008;
     } else {
+      this.follow = null;
       this.pan(-dx, -dy, this.dist * 0.0018);
     }
   };
@@ -106,7 +106,7 @@ export class SimCamera {
     this.auto = false;
     this.goalYaw = this.yaw = Math.PI / 4;
     this.goalDist = this.dist = Math.max(16, this.bounds * 2.6 + 3) * (this.cam.aspect < 1 ? 1.45 : 1);
-    this.target.set(0, 0, 1);
+    this.follow = null;
   }
 
   focus(p: THREE.Vector3) {
@@ -120,12 +120,11 @@ export class SimCamera {
   }
 
   update(dt: number, t: number) {
-    const k = this.keys;
-    const sp = 400 * dt;
-    if (k.has('w') || k.has('arrowup')) this.pan(0, -sp, this.dist * 0.0018);
-    if (k.has('s') || k.has('arrowdown')) this.pan(0, sp, this.dist * 0.0018);
-    if (k.has('a') || k.has('arrowleft')) this.pan(-sp, 0, this.dist * 0.0018);
-    if (k.has('d') || k.has('arrowright')) this.pan(sp, 0, this.dist * 0.0018);
+    if (this.follow) {
+      const k = Math.min(1, dt * 2.5);
+      this.target.x += (this.follow.x - this.target.x) * k;
+      this.target.z += (this.follow.z - this.target.z) * k;
+    }
     if (this.auto) this.goalYaw += dt * 0.08;
     this.yaw += (this.goalYaw - this.yaw) * Math.min(1, dt * 8);
     this.dist += (this.goalDist - this.dist) * Math.min(1, dt * 8);
