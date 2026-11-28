@@ -432,3 +432,32 @@ h4 { margin: 1em 0 0.4em; color: var(--muted); font-weight: 500; }
   .queue { bottom: calc(86px + var(--safe-b)); left: 50%; translate: -50% 0; }
   .paused-banner { top: auto; bottom: calc(90px + var(--safe-b)); }
 }
+
+/* ---- Top bar: place · time · pause · leave, then the goal count ---- */
+.topbar { position: absolute; top: calc(10px + var(--safe-t)); left: 50%; translate: -50% 0; width: min(560px, calc(100vw - 16px)); padding: 8px 10px; border-radius: 16px; }
+.tb-row { display: flex; align-items: center; gap: 8px; }
+.tb-where { flex: 1; min-width: 0; font-family: Fredoka, var(--cjk); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-time { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tb-time.low { color: #ff9c9c; animation: lowTime 1s infinite alternate; }
+.tb-btn { height: 34px; padding: 0 12px; border-radius: 10px; font-weight: 800; white-space: nowrap; }
+.tb-pause { width: 38px; padding: 0; background: rgba(255, 255, 255, 0.1); }
+.tb-pause.paused { background: var(--accent); color: #12352a; }
+.tb-leave { background: linear-gradient(135deg, #ffd27a, #ff9f6b); color: #3b1d0a; }
+.tb-track { height: 4px; border-radius: 9px; background: rgba(255, 255, 255, 0.1); overflow: hidden; margin: 7px 0 6px; }
+.tb-fill { height: 100%; background: linear-gradient(90deg, #4fd1ff, #7cf3c0); transition: width 0.3s linear; }
+.tb-fill.low { background: linear-gradient(90deg, #ff7a7a, #ffb35c); }
+.tb-goals { width: 100%; display: flex; justify-content: space-between; align-items: center; font-size: 0.9em; font-weight: 700; color: var(--accent); padding: 2px 2px; }
+.tb-goals .chev { color: var(--muted); font-size: 0.8em; transition: transform 0.2s; }
+.tb-goals[aria-expanded='true'] .chev { transform: rotate(180deg); }
+.topbar.all-done .tb-goals { color: #ffd84d; }
+.topbar.pulse { animation: goalPulse 1.2s ease-out; }
+.tb-list { margin-top: 8px; }
+.tb-list[hidden] { display: none; }
+.queue { top: auto; bottom: calc(18px + var(--safe-b)); left: 50%; translate: -50% 0; }
+@media (max-width: 700px) {
+  .topbar { padding: 7px 8px; }
+  .tb-row { gap: 6px; font-size: 0.92em; }
+  .tb-btn { height: 32px; padding: 0 10px; }
+  .tb-pause { width: 34px; }
+  .queue { bottom: calc(18px + var(--safe-b)); }
+}

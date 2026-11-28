@@ -14,7 +14,7 @@ export interface HudHandlers {
   leave(): void;
   cancel(i: number): void;
   goal(id: string): void;
-  resume(): void;
+  togglePause(): void;
 }
 
 export interface HudInfo {
@@ -23,32 +23,40 @@ export interface HudInfo {
   slot: string;
   minutesLeft: number;
   minutesTotal: number;
-  part: number;
-  parts: number;
   queue: QueueChip[];
-  /** paused by the player (space bar); shows a banner that resumes on tap */
   paused: boolean;
 }
 
 /**
- * The scene screen shows only what you act on: time left here, today's goals as big buttons, and Leave.
- * Stats, money and settings live in "My life" on the day planner.
+ * One small bar:  Gym · Evening   ⏳ 0:30 left   [⏸]   [Leave]
+ *                 Goals: 3/4 completed
+ * Tapping the goals line opens big buttons for the goals you can do here.
  */
 export function createHud(on: HudHandlers) {
   const root = $('#hud');
   root.hidden = false;
   root.replaceChildren();
 
-  const timerText = h('b', { class: 'timer-text' });
-  const timerFill = h('div', { class: 'scene-timer-fill' });
-  const timer = h('div', { class: 'scene-timer' }, timerText, h('div', { class: 'scene-timer-track' }, timerFill));
-  const goalsHead = h('div', { class: 'goals-head' });
-  const goalsList = h('div', { class: 'goal-list big' });
-  const panel = h('div', { class: 'scene-panel panel' }, timer, goalsHead, goalsList);
+  const where = h('span', { class: 'tb-where' });
+  const time = h('span', { class: 'tb-time' });
+  const fill = h('div', { class: 'tb-fill' });
+  const pauseBtn = h('button', { class: 'tb-btn tb-pause', onclick: () => on.togglePause() });
+  const leaveBtn = h('button', { class: 'tb-btn tb-leave', onclick: () => on.leave() }, tr('Leave'));
+  let goalsOpen = false;
+  const goalsLine = h('button', { class: 'tb-goals', 'aria-expanded': 'false', onclick: () => {
+    goalsOpen = !goalsOpen;
+    goalsLine.setAttribute('aria-expanded', String(goalsOpen));
+    goalsList.hidden = !goalsOpen;
+  } });
+  const goalsList = h('div', { class: 'goal-list big tb-list', hidden: true });
+  const bar = h('div', { class: 'topbar panel' },
+    h('div', { class: 'tb-row' }, where, time, pauseBtn, leaveBtn),
+    h('div', { class: 'tb-track' }, fill),
+    goalsLine,
+    goalsList,
+  );
   const queue = h('div', { class: 'queue' });
-  const leaveBtn = h('button', { class: 'leave leave-bottom', onclick: () => on.leave() }, tr('Leave ➜'));
-  const pausedBanner = h('button', { class: 'paused-banner', hidden: true, onclick: () => on.resume() }, tr('⏸ Paused, tap to continue'));
-  root.append(h('div', { class: 'topleft-col' }, panel), queue, leaveBtn, pausedBanner);
+  root.append(bar, queue);
 
   let goalsKey = '';
   let lastDone = -1;
@@ -56,11 +64,15 @@ export function createHud(on: HudHandlers) {
   return {
     root,
     update(s: GameState, info: HudInfo) {
-      pausedBanner.hidden = !info.paused;
+      where.textContent = `${info.scene} · ${info.slot}`;
       const left = Math.max(0, Math.ceil(info.minutesLeft));
-      timerText.textContent = `⏳ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-      timerFill.style.width = `${(100 * Math.max(0, info.minutesLeft)) / info.minutesTotal}%`;
-      timer.classList.toggle('low', left <= 30);
+      time.textContent = tr('⏳ {time} left', { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` });
+      time.classList.toggle('low', left <= 30);
+      fill.style.width = `${(100 * Math.max(0, info.minutesLeft)) / info.minutesTotal}%`;
+      fill.classList.toggle('low', left <= 30);
+      pauseBtn.textContent = info.paused ? '▶' : '⏸';
+      pauseBtn.title = info.paused ? tr('Play') : tr('Pause');
+      pauseBtn.classList.toggle('paused', info.paused);
       queue.replaceChildren(...info.queue.map((q, i) => h('button', { class: 'qchip', title: tr('{label} (tap to cancel)', { label: q.label }), onclick: () => on.cancel(i), style: `--p:${Math.round(q.progress * 100)}%` }, q.icon)));
 
       const key = `${info.sceneId}|${s.dailyGoals.map((g) => `${g.progress}${g.done}`).join('|')}`;
@@ -68,18 +80,21 @@ export function createHud(on: HudHandlers) {
       goalsKey = key;
       const done = s.dailyGoals.filter((g) => g.done).length;
       const total = s.dailyGoals.length;
-      const remaining = total - done;
-      goalsHead.textContent = remaining ? tr('🎯 {n} goals left', { n: remaining }) : tr('🎉 All goals done!');
-      panel.classList.toggle('all-done', total > 0 && remaining === 0);
+      goalsLine.replaceChildren(h('span', null, tr('Goals: {done}/{total} completed', { done, total })), h('span', { class: 'chev' }, '▾'));
+      bar.classList.toggle('all-done', total > 0 && done === total);
       if (lastDone >= 0 && done > lastDone) {
-        panel.classList.remove('pulse');
-        void panel.offsetWidth;
-        panel.classList.add('pulse');
+        bar.classList.remove('pulse');
+        void bar.offsetWidth;
+        bar.classList.add('pulse');
       }
       lastDone = done;
-      // Big buttons only for goals you can do here.
       const here = s.dailyGoals.filter((g) => !g.done && (!g.scene || g.scene === info.sceneId || g.kind === 'social'));
-      goalsList.replaceChildren(...here.map((g) => goalButton(g, on.goal)));
+      goalsList.replaceChildren(...here.map((g) => goalButton(g, (id) => {
+        goalsOpen = false;
+        goalsList.hidden = true;
+        goalsLine.setAttribute('aria-expanded', 'false');
+        on.goal(id);
+      })));
     },
     hide() {
       root.hidden = true;
