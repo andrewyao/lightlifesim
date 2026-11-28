@@ -3,11 +3,11 @@ import { ITEMS } from '../sim/actions';
 import { assetScore, health, lifespan, mood, netWorth } from '../sim/attributes';
 import { ACCOUNTS, BIG_BUYS, bigBuy, buyItem, invest, payDebt, withdraw, type Account } from '../sim/finance';
 import { LESSONS } from '../sim/lessons';
-import { educationLabel, vibeLabel } from '../i18n/labels';
+import { educationLabel, sceneLabel, vibeLabel } from '../i18n/labels';
 import { languageChip } from './language';
 import { LIFE_GOALS, nextLifeGoals } from '../sim/goals';
 import { JOBS } from '../sim/life';
-import { NEEDS, type GameState, type Need } from '../sim/types';
+import { NEEDS, type GameState, type Need, type SceneId } from '../sim/types';
 import { $, h, money, toast } from './dom';
 
 export interface QueueChip {
@@ -57,10 +57,24 @@ export function createHud(s0: () => GameState, on: HudHandlers) {
   const clock = h('div', { class: 'clock' });
   const where = h('div', { class: 'where' });
   const queue = h('div', { class: 'queue' });
-  let goalsOpen = true;
+  // Goals live in a collapsed menu whose header always shows x/y done.
+  let goalsOpen = false;
+  let lastDone = -1;
   const goalsList = h('div', { class: 'goal-list' });
-  const goalsHead = h('button', { class: 'goals-head', onclick: () => { goalsOpen = !goalsOpen; goalsBox.classList.toggle('closed', !goalsOpen); } });
-  const goalsBox = h('div', { class: 'goals panel' }, goalsHead, goalsList);
+  const goalsCount = h('span', { class: 'goals-count' });
+  const goalsBar = h('div', { class: 'goals-bar' }, h('div', { class: 'goals-bar-fill' }));
+  const goalsChev = h('span', { class: 'chev' }, '▸');
+  const goalsHead = h('button', { class: 'goals-head', 'aria-expanded': 'false', onclick: () => {
+    goalsOpen = !goalsOpen;
+    goalsBox.classList.toggle('closed', !goalsOpen);
+    goalsHead.setAttribute('aria-expanded', String(goalsOpen));
+    goalsChev.textContent = goalsOpen ? '▾' : '▸';
+  } }, h('span', null, tr('🎯 Goals')), goalsCount, goalsChev);
+  const goalsBox = h('div', { class: 'goals panel closed' }, goalsHead, goalsBar, goalsList);
+  const timerText = h('b', { class: 'timer-text' });
+  const timerPart = h('span', { class: 'timer-part' });
+  const timerFill = h('div', { class: 'scene-timer-fill' });
+  const timer = h('div', { class: 'scene-timer' }, h('div', { class: 'timer-row' }, timerText, timerPart), h('div', { class: 'scene-timer-track' }, timerFill));
   let goalsKey = '';
   const cash = h('div', { class: 'cash' });
   const speedBtns = [0, 1, 2, 3].map((n) => h('button', { class: 'speed', 'data-n': n, title: n ? tr("{n}× speed", { n: n }) : tr("Pause"), onclick: () => on.setSpeed(n) }, ['⏸', '▶', '▶▶', '▶▶▶'][n]));
@@ -70,7 +84,7 @@ export function createHud(s0: () => GameState, on: HudHandlers) {
   const helpBtn = h('button', { class: 'chip', onclick: () => on.help(), title: tr("How to play") }, '❓');
 
   root.append(
-    h('div', { class: 'topleft-col' }, h('div', { class: 'topleft panel' }, where, clock), goalsBox),
+    h('div', { class: 'topleft-col' }, h('div', { class: 'topleft panel' }, where, timer, clock), goalsBox),
     queue,
     h('div', { class: 'topright' }, h('div', { class: 'panel row' }, cash, languageChip(on.save), helpBtn, menuBtn), h('div', { class: 'panel row speeds' }, ...speedBtns), h('div', { class: 'row' }, freeWill, leaveBtn)),
   );
@@ -101,7 +115,7 @@ export function createHud(s0: () => GameState, on: HudHandlers) {
         body.replaceChildren(
           h('p', { class: 'muted' }, tr("Your aim: grow all five attributes (💪 ✨ 🧠 💛 💰), make real friends, and avoid the choices that can wreck a life. Balance beats maxing one stat.")),
           h('h4', null, tr("Today · {length}/{length2} done · ⭐ {stars} total", { length: today.filter((g) => g.done).length, length2: today.length, stars: s.stars })),
-          h('div', { class: 'goal-list big' }, ...today.map((g) => goalRow(g, on.goal))),
+          h('div', { class: 'goal-list big' }, ...today.map((g) => goalRow(g, on.goal, lastScene))),
           h('h4', null, tr("Life goals · {length}/{length2}", { length: s.lifeGoalsDone.length, length2: LIFE_GOALS.length })),
           h('div', { class: 'life-goals' }, ...LIFE_GOALS.map((g) => {
             const done = s.lifeGoalsDone.includes(g.id);
@@ -206,14 +220,21 @@ export function createHud(s0: () => GameState, on: HudHandlers) {
   }
 
   let lastBody = 0;
+  let lastScene: SceneId | undefined;
   return {
     root,
     refreshBody: renderBody,
-    update(s: GameState, info: { scene: string; slot: string; speed: number; minutesLeft: number; queue: QueueChip[] }) {
+    update(s: GameState, info: { scene: string; sceneId: SceneId | undefined; slot: string; speed: number; minutesLeft: number; minutesTotal: number; part: number; parts: number; queue: QueueChip[] }) {
       const hh = Math.floor(s.clock / 60) % 24;
       const mm = Math.floor(s.clock % 60);
       clock.textContent = tr('{time} · Day {day} · Age {age}', { time: `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`, day: s.day, age: Math.floor(s.player.age) });
-      where.replaceChildren(h('b', null, info.scene), h('span', { class: 'pill' }, info.slot), h('span', { class: 'left' }, tr("{v}h left", { v: Math.ceil(info.minutesLeft / 60 * 10) / 10 })));
+      where.replaceChildren(h('b', null, info.scene), h('span', { class: 'pill' }, info.slot));
+      lastScene = info.sceneId;
+      const left = Math.max(0, Math.ceil(info.minutesLeft));
+      timerText.textContent = tr('⏳ {time} left here', { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` });
+      timerPart.textContent = tr('Part {n} of {total}', { n: info.part, total: info.parts });
+      timerFill.style.width = `${(100 * Math.max(0, info.minutesLeft)) / info.minutesTotal}%`;
+      timer.classList.toggle('low', left <= 30);
       cash.textContent = `💵 ${money(s.money)}`;
       for (const b of speedBtns) b.classList.toggle('on', Number(b.dataset.n) === info.speed);
       freeWill.textContent = s.freeWill ? tr('🤖 Free will: on') : tr('🤖 Free will: off');
@@ -224,8 +245,17 @@ export function createHud(s0: () => GameState, on: HudHandlers) {
       if (key !== goalsKey) {
         goalsKey = key;
         const done = s.dailyGoals.filter((g) => g.done).length;
-        goalsHead.textContent = `${tr("🎯 Today's goals {done}/{total}", { done, total: s.dailyGoals.length })} ${goalsOpen ? '▾' : '▸'}`;
-        goalsList.replaceChildren(...s.dailyGoals.map((g) => goalRow(g, on.goal)));
+        const total = s.dailyGoals.length;
+        goalsCount.textContent = tr('{done}/{total} done', { done, total });
+        (goalsBar.firstChild as HTMLElement).style.width = `${total ? (100 * done) / total : 0}%`;
+        goalsBox.classList.toggle('all-done', total > 0 && done === total);
+        if (lastDone >= 0 && done > lastDone) {
+          goalsBox.classList.remove('pulse');
+          void goalsBox.offsetWidth;
+          goalsBox.classList.add('pulse');
+        }
+        lastDone = done;
+        goalsList.replaceChildren(...s.dailyGoals.map((g) => goalRow(g, on.goal, info.sceneId)));
         const next = nextLifeGoals(s, 1)[0];
         if (next) goalsList.append(h('div', { class: 'goal life' }, h('span', null, '🏆'), h('span', null, tr("Next life goal: {text}", { text: next.text }))));
         if (tab === 'goals') renderBody();
@@ -251,10 +281,11 @@ export function createHud(s0: () => GameState, on: HudHandlers) {
 
 export type Hud = ReturnType<typeof createHud>;
 
-function goalRow(g: GameState['dailyGoals'][number], onGo: (id: string) => void) {
-  return h('button', { class: `goal ${g.done ? 'done' : ''}`, title: g.done ? tr("Done!") : tr("Tap to do this now"), onclick: () => onGo(g.id) },
+function goalRow(g: GameState['dailyGoals'][number], onGo: (id: string) => void, here?: SceneId) {
+  const elsewhere = !g.done && g.scene && here && g.scene !== here;
+  return h('button', { class: `goal ${g.done ? 'done' : ''} ${elsewhere ? 'later' : ''}`, title: g.done ? tr("Done!") : tr("Tap to do this now"), onclick: () => onGo(g.id) },
     h('span', { class: 'goal-check' }, g.done ? '✅' : g.icon),
-    h('span', { class: 'goal-text' }, tr(g.text)),
+    h('span', { class: 'goal-text' }, tr(g.text), elsewhere ? h('small', { class: 'goal-where' }, tr('📍 {place}', { place: sceneLabel(g.scene!) })) : ''),
     g.target > 1 && !g.done ? h('span', { class: 'goal-count' }, `${g.progress}/${g.target}`) : '',
     g.done ? '' : h('span', { class: 'goal-go' }, '▶'),
   );

@@ -115,7 +115,6 @@
  "{label} (tap to cancel)": "{label}（點一下取消）",
  "{n}× speed": "{n}× 速度",
  "{social} with {name}": "與 {name} {social}",
- "{v}h left": "剩 {v} 小時",
  "⏰ 30 minutes left here": "⏰ 這裡還剩 30 分鐘",
  "⏰ Time to move on": "⏰ 該換地方了",
  "⏳ Life expectancy ~{round}": "⏳ 預期壽命 ~{round} 歲",
@@ -138,7 +137,6 @@
  "🎧 Phones": "🎧 耳機",
  "🎯 Goals": "🎯 目標",
  "🎯 Grow all five — 💪 Physical ✨ Appearance 🧠 Intelligence 💛 EQ 💰 Assets. Each place grows different ones, and each plan comes with goals for the day.": "🎯 五項全面提升——💪 體能 ✨ 外表 🧠 智力 💛 EQ 💰 資產。不同地點提升不同屬性，每個計畫也附帶當天的目標。",
- "🎯 Today's goals {done}/{total}": "🎯 今日目標 {done}/{total}",
  "🏆 Life goal achieved: {text}!": "🏆 達成人生目標：{text}！",
  "👆 Tap people & things": "👆 點擊人物和物品",
  "👓 Glasses": "👓 眼鏡",
@@ -189,5 +187,14 @@
  "⛓️ Addicted": "⛓️ 成癮",
  "♀ Female": "♀ 女生",
  "♂ Male": "♂ 男生",
- "Choose…": "選擇…"
+ "Choose…": "選擇…",
+ "Each place has a timer. Finish its goal before time runs out!": "每個地點都有倒數計時，時間到之前要完成目標喔！",
+ "Part {n} of {total}": "第 {n}/{total} 段",
+ "Pick {n} more to see every goal.": "再選 {n} 個時段就能看到全部目標。",
+ "{done}/{total} done": "已完成 {done}/{total}",
+ "{n} goals": "{n} 個目標",
+ "⏳ {time} left here": "⏳ 這裡還剩 {time}",
+ "🎯 Today's goals": "🎯 今日目標",
+ "📍 anywhere": "📍 任何地方",
+ "📍 {place}": "📍 {place}"
 }
