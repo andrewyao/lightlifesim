@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { decorateHero, sparkles } from './hero';
 import { mat } from './kit';
 import type { Gender, Look } from '../sim/types';
 
@@ -28,7 +29,7 @@ function limb(r: number, len: number, color: string, x: number, y: number) {
   return pivot;
 }
 
-export function createAvatar(look: Look, gender: Gender): Avatar {
+export function createAvatar(look: Look, gender: Gender, hero = false): Avatar {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -38,6 +39,8 @@ export function createAvatar(look: Look, gender: Gender): Avatar {
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.01;
   root.add(shadow);
+  const sparkle = hero ? sparkles() : null;
+  if (sparkle) root.add(sparkle.group);
 
   function build(l: Look, g: Gender) {
     body.clear();
@@ -74,6 +77,7 @@ export function createAvatar(look: Look, gender: Gender): Avatar {
     const eyeGeo = new THREE.SphereGeometry(0.035, 8, 6);
     for (const x of [-0.09, 0.09]) {
       const eye = new THREE.Mesh(eyeGeo, mat('#1b1b1b', { rough: 0.3 }));
+      eye.userData.basicEye = true;
       eye.position.set(x, 0.03, 0.245);
       head.add(eye);
     }
@@ -89,6 +93,7 @@ export function createAvatar(look: Look, gender: Gender): Avatar {
     head.add(hair(l));
     body.add(legL, legR, hips, torso, armL, armR, head);
     parts = { legL, legR, armL, armR, torso, head };
+    if (hero) decorateHero(body, parts, l, g);
   }
 
   function hair(l: Look) {
@@ -142,6 +147,7 @@ export function createAvatar(look: Look, gender: Gender): Avatar {
     setLook: build,
     head: () => parts.head.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.45, 0)),
     update(_dt, t, pose) {
+      sparkle?.update(t);
       const p = parts;
       let swing = 0;
       let bob = 0;

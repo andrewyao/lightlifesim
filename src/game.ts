@@ -55,6 +55,7 @@ export class Game {
   constructor() {
     this.stage = new Stage($('#viewport'), $('#bubbles'));
     this.stage.onPick = (hit) => this.onPick(hit);
+    this.stage.onMarker = (goalId, objectId) => this.doGoal(goalId, objectId);
     // a calm backdrop behind menus
     this.stage.load(SCENES.park({ ownedItems: [], age: 14 }), demoPerson(), []);
     this.stage.camera.goalOrbit();
@@ -97,6 +98,7 @@ export class Game {
       cancel: (i) => this.cancel(i),
       toggleFreeWill: () => (this.s.freeWill = !this.s.freeWill),
       changed: () => this.onShopChange(),
+      goal: (id) => this.doGoal(id),
       help: () => showControlsHint(this.stage.mobile, true),
       findMe: () => this.stage.camera.focus(this.stage.playerPos()),
       quit: () => {
@@ -191,10 +193,12 @@ export class Game {
     }
     if (hit.kind === 'object') {
       const o = hit.obj;
-      const opts: RadialOption[] = o.actions.map((id) => ACTIONS[id]).filter(Boolean).map((a) => ({
+      const goalActions = new Set(s.dailyGoals.filter((g) => !g.done).flatMap((g) => g.actions));
+      const ordered = [...o.actions].sort((x, y) => Number(goalActions.has(y)) - Number(goalActions.has(x)));
+      const opts: RadialOption[] = ordered.map((id) => ACTIONS[id]).filter(Boolean).map((a) => ({
         icon: a.icon,
         label: a.label,
-        badge: a.gate ? Object.entries(a.gate).map(([k, v]) => `${k === 'eq' ? 'EQ' : k.slice(0, 3)} ${v}`).join(' ') : undefined,
+        badge: goalActions.has(a.id) ? '⭐ Goal' : a.gate ? Object.entries(a.gate).map(([k, v]) => `${k === 'eq' ? 'EQ' : k.slice(0, 3)} ${v}`).join(' ') : undefined,
         disabled: canDo(s, a) ? undefined : whyNot(s, a),
         run: () => (a.id === 'callRide' ? this.callRide() : this.enqueue({ kind: 'object', obj: o, action: a })),
       }));
@@ -202,8 +206,9 @@ export class Game {
       return;
     }
     const npc = npcById(s, hit.id);
+    const wantsChat = s.dailyGoals.some((g) => !g.done && g.kind === 'social');
     if (!npc) return;
-    const opts = socialOptions(s, npc).map((a) => ({ icon: a.icon, label: a.label, badge: a.gateEq ? `EQ ${a.gateEq}` : undefined, run: () => this.enqueue({ kind: 'social', npc, social: a.id }) }));
+    const opts = socialOptions(s, npc).map((a) => ({ icon: a.icon, label: a.label, badge: wantsChat && ['talk', 'joke', 'compliment', 'deepTalk'].includes(a.id) ? '⭐ Goal' : a.gateEq ? `EQ ${a.gateEq}` : undefined, run: () => this.enqueue({ kind: 'social', npc, social: a.id }) }));
     const locked = SOCIAL.filter((a) => a.gateEq && s.player.attrs.eq < a.gateEq).map((a) => ({ icon: a.icon, label: a.label, disabled: `Needs EQ ${a.gateEq}`, run: () => {} }));
     openRadial(hit.x, hit.y, `${npc.name} · ${npc.vibe}`, [...opts, ...locked]);
   }
@@ -371,15 +376,48 @@ export class Game {
     if (goals.length) this.refreshGoalMarkers();
   }
 
+  /** Tapping a goal (in the tracker or on a ⭐ marker) starts the action that completes it. */
+  private doGoal(id: string, objectId?: string) {
+    if (this.mode !== 'scene' || !this.scene) return;
+    const s = this.s;
+    const g = s.dailyGoals.find((x) => x.id === id);
+    if (!g || g.done) return;
+    if (g.kind === 'social') {
+      const me = this.stage.playerPos();
+      const near = this.present.filter((n) => n.vibe !== 'mentor' || this.present.length === 1).sort((a, b) => (this.stage.distanceTo(a.id, me) ?? 99) - (this.stage.distanceTo(b.id, me) ?? 99))[0];
+      if (!near) return toast('Nobody to chat with here. Try a busier place.', 'neutral');
+      return this.enqueue({ kind: 'social', npc: near, social: 'talk' });
+    }
+    if (g.kind === 'sober') return toast('🧠 Just enjoy the party without letting your Impairment climb past 30. It completes when you leave.', 'neutral', 4200);
+    const o = objectId ? this.scene.objects.find((x) => x.id === objectId) : this.bestObjectFor(g);
+    const a = o && g.actions.map((x) => ACTIONS[x]).find((x) => x && o.actions.includes(x.id));
+    if (o && a) {
+      if (!canDo(s, a)) return toast(`${a.label}: ${whyNot(s, a)}`, 'bad');
+      closeRadial();
+      return this.enqueue({ kind: 'object', obj: o, action: a });
+    }
+    const where = g.scene ? SCENE_TITLE[g.scene] : 'another place';
+    toast(`You can do “${g.text}” at ${where} later today.`, 'neutral', 3200);
+  }
+
   private refreshGoalMarkers() {
     if (!this.scene) return;
     const open = this.s.dailyGoals.filter((g) => !g.done && g.kind === 'action');
-    const marks: { objectId: string; icon: string }[] = [];
-    for (const o of this.scene.objects) {
-      const g = open.find((goal) => goal.actions.some((a) => o.actions.includes(a)));
-      if (g) marks.push({ objectId: o.id, icon: g.icon });
+    const marks: { objectId: string; icon: string; goalId: string }[] = [];
+    for (const g of open) {
+      const o = this.bestObjectFor(g);
+      if (o && !marks.some((m) => m.objectId === o.id)) marks.push({ objectId: o.id, icon: g.icon, goalId: g.id });
     }
     this.stage.setGoalMarkers(marks);
+  }
+
+  /** The object a goal points at: one whose main action is the goal's, else the nearest that offers it. */
+  private bestObjectFor(g: DailyGoal): SceneObject | undefined {
+    const offers = this.scene?.objects.filter((o) => g.actions.some((a) => o.actions.includes(a))) ?? [];
+    const main = offers.find((o) => g.actions.includes(o.actions[0]) && offers.filter((x) => x.actions[0] === o.actions[0]).length === 1);
+    if (main) return main;
+    const me = this.stage.playerPos();
+    return offers.sort((a, b) => a.use.distanceTo(me) - b.use.distanceTo(me))[0];
   }
 
   private gameOver() {
@@ -405,7 +443,7 @@ export class Game {
     const s = this.s;
     if (!s.freeWill || !this.scene || this.queue.length) return;
     const low = NEEDS.reduce<Need>((a, k) => (s.needs[k] < s.needs[a] ? k : a), 'energy');
-    if (s.needs[low] > 55) return;
+    if (s.needs[low] > 30) return;
     let best: { o: SceneObject; a: ActionDef; v: number } | null = null;
     for (const o of this.scene.objects)
       for (const id of o.actions) {
@@ -442,10 +480,15 @@ export class Game {
     requestAnimationFrame(this.loop);
   };
 
-  private simulate(minutes: number, steering = false) {
+  private simulate(realMinutes: number, steering = false) {
     const s = this.s;
+    // Walking is free: the scene clock only runs while you're doing something or standing around.
+    const walking = steering || this.running?.phase === 'walking';
+    const minutes = walking ? 0 : realMinutes;
     tickNeeds(s, minutes);
+    const before = s.sceneMinutesLeft;
     s.sceneMinutesLeft -= minutes;
+    if (before > 30 && s.sceneMinutesLeft <= 30) toast('⏰ 30 minutes left here', 'neutral', 2200);
     if (!steering && !this.running && this.queue.length) this.startNext();
     const r = this.running;
     if (r && r.phase === 'doing') {
@@ -472,7 +515,8 @@ export class Game {
       const ev = rollRandom(s, this.scene.id, this.present, minutes);
       if (ev) this.openEvent(ev);
     }
-    if (s.sceneMinutesLeft <= 0 && !this.event) {
+    const finishing = this.running?.phase === 'doing' && s.sceneMinutesLeft > -120;
+    if (s.sceneMinutesLeft <= 0 && !this.event && !finishing) {
       toast('⏰ Time to move on', 'neutral', 1500);
       this.leaveScene();
     }
@@ -490,6 +534,8 @@ export class Game {
     return { scene: this.scene?.title ?? '', slot: pick?.slot ?? '', speed: this.speed, minutesLeft: Math.max(0, s.sceneMinutesLeft), queue };
   }
 }
+
+const SCENE_TITLE: Record<SceneId, string> = { home: 'home', school: 'school', library: 'the library', gym: 'the gym', park: 'the park', mall: 'the mall', work: 'the café', party: 'the party', pub: 'the bar' };
 
 const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
 

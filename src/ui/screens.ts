@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { assetScore, legacyScore, netWorth } from '../sim/attributes';
 import { LESSONS, LESSON_BY_ID } from '../sim/lessons';
 import { commitPlan, optionsFor, slotsToday, type PlanOption } from '../sim/planner';
-import { HAIRS, HAIR_STYLES, PANTS, SHIRTS, SKINS } from '../sim/state';
+import { EYES, HAIRS, HAIR_STYLES, PANTS, SHIRTS, SKINS } from '../sim/state';
 import { ATTRS, type GameState, type Gender, type Look, type Slot } from '../sim/types';
 import { createAvatar } from '../world/avatar';
 import { ATTR_META } from './hud';
@@ -35,15 +35,15 @@ const SLOT_LABEL: Record<Slot, string> = { morning: '🌅 Morning', afternoon: '
 
 export function creatorScreen(onDone: (p: { name: string; gender: Gender; look: Look }) => void) {
   let gender: Gender = 'female';
-  const look: Look = { skin: SKINS[1], hair: HAIRS[1], hairStyle: 'long', shirt: SHIRTS[4], pants: PANTS[0], build: 1 };
+  const look: Look = { skin: SKINS[1], hair: HAIRS[1], hairStyle: 'long', shirt: SHIRTS[4], pants: PANTS[0], build: 1, accessory: 'backpack', eyes: EYES[0] };
   const canvasHost = h('div', { class: 'preview' });
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
-  cam.position.set(0, 1.5, 5.2);
-  cam.lookAt(0, 1.05, 0);
+  cam.position.set(0, 1.55, 4.6);
+  cam.lookAt(0, 1.1, 0);
   scene.add(new THREE.HemisphereLight('#ffffff', '#6a5acd', 1.4));
   const key = new THREE.DirectionalLight('#fff1dc', 2.2);
   key.position.set(2, 4, 3);
@@ -51,7 +51,7 @@ export function creatorScreen(onDone: (p: { name: string; gender: Gender; look: 
   const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1, 0.15, 40), new THREE.MeshStandardMaterial({ color: '#3a4378', roughness: 0.5 }));
   pedestal.position.y = -0.075;
   scene.add(pedestal);
-  const avatar = createAvatar(look, gender);
+  const avatar = createAvatar(look, gender, true);
   scene.add(avatar.root);
   canvasHost.append(renderer.domElement);
   let alive = true;
@@ -64,7 +64,7 @@ export function creatorScreen(onDone: (p: { name: string; gender: Gender; look: 
     renderer.setSize(w, hgt, false);
     cam.aspect = w / hgt;
     cam.updateProjectionMatrix();
-    avatar.root.rotation.y = Math.sin(t * 0.6) * 0.6;
+    avatar.root.rotation.y = Math.sin(t * 0.5) * 0.35;
     avatar.update(0.016, t, Math.floor(t / 4) % 3 === 2 ? 'dance' : 'idle');
     renderer.render(scene, cam);
     requestAnimationFrame(loop);
@@ -72,7 +72,7 @@ export function creatorScreen(onDone: (p: { name: string; gender: Gender; look: 
   requestAnimationFrame(loop);
 
   const refresh = () => avatar.setLook(look, gender);
-  const swatches = (colors: string[], key: 'skin' | 'hair' | 'shirt' | 'pants') =>
+  const swatches = (colors: string[], key: 'skin' | 'hair' | 'shirt' | 'pants' | 'eyes') =>
     h('div', { class: 'swatches' }, ...colors.map((c) => {
       const b = h('button', { class: `swatch ${look[key] === c ? 'on' : ''}`, style: `background:${c}`, onclick: () => { look[key] = c; refresh(); b.parentElement!.querySelectorAll('.swatch').forEach((x) => x.classList.remove('on')); b.classList.add('on'); } });
       return b;
@@ -97,9 +97,11 @@ export function creatorScreen(onDone: (p: { name: string; gender: Gender; look: 
             h('label', null, 'Gender', seg<Gender>(['female', 'male'], () => gender, (v) => (gender = v), (v) => (v === 'female' ? '♀ Female' : '♂ Male'))),
             h('label', null, 'Skin', swatches(SKINS, 'skin')),
             h('label', null, 'Hair', swatches(HAIRS, 'hair')),
+            h('label', null, 'Eyes', swatches(EYES, 'eyes')),
             h('label', null, 'Style', seg(HAIR_STYLES, () => look.hairStyle, (v) => (look.hairStyle = v), (v) => v)),
             h('label', null, 'Top', swatches(SHIRTS, 'shirt')),
             h('label', null, 'Bottoms', swatches(PANTS, 'pants')),
+            h('label', null, 'Extra', seg<NonNullable<Look['accessory']>>(['backpack', 'headphones', 'cap', 'glasses', 'none'], () => look.accessory ?? 'none', (v) => (look.accessory = v), (v) => ({ backpack: '🎒 Backpack', headphones: '🎧 Phones', cap: '🧢 Cap', glasses: '👓 Glasses', none: 'None' })[v])),
             h('label', null, 'Build', seg(['0.9', '1', '1.12'], () => String(look.build), (v) => (look.build = Number(v)), (v) => ({ '0.9': 'Slim', '1': 'Average', '1.12': 'Broad' })[v] ?? v)),
           ),
         ),

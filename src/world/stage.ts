@@ -149,7 +149,7 @@ export class Stage {
   }
 
   private addActor(id: string, p: Person, at: THREE.Vector3) {
-    const avatar = createAvatar(p.look, p.gender);
+    const avatar = createAvatar(p.look, p.gender, id === 'player');
     avatar.root.position.copy(at);
     avatar.root.userData.actorId = id;
     avatar.root.rotation.y = Math.random() * Math.PI * 2;
@@ -225,7 +225,13 @@ export class Stage {
   }
 
   /** Floating ⭐ tags over objects that advance one of today's goals. */
-  setGoalMarkers(items: { objectId: string; icon: string }[]) {
+  onMarker: (goalId: string, objectId: string) => void = () => {};
+
+  distanceTo(id: string, p: THREE.Vector3): number | undefined {
+    return this.actors.get(id)?.avatar.root.position.distanceTo(p);
+  }
+
+  setGoalMarkers(items: { objectId: string; icon: string; goalId: string }[]) {
     for (const m of this.goalMarkers) m.el.remove();
     this.goalMarkers = [];
     if (!this.current) return;
@@ -237,6 +243,9 @@ export class Stage {
       const el = document.createElement('div');
       el.className = 'goal-marker';
       el.textContent = `⭐ ${it.icon}`;
+      el.title = 'Tap to do this goal';
+      el.addEventListener('pointerdown', (e) => e.stopPropagation());
+      el.addEventListener('click', () => this.onMarker(it.goalId, it.objectId));
       this.bubbleLayer.appendChild(el);
       this.goalMarkers.push({ el, at });
     }

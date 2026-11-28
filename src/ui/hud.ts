@@ -19,6 +19,7 @@ export interface HudHandlers {
   cancel(i: number): void;
   toggleFreeWill(): void;
   changed(): void;
+  goal(id: string): void;
   quit(): void;
   help(): void;
   findMe(): void;
@@ -96,7 +97,7 @@ export function createHud(s0: () => GameState, on: HudHandlers) {
         body.replaceChildren(
           h('p', { class: 'muted' }, 'Your aim: grow all five attributes (💪 ✨ 🧠 💛 💰), make real friends, and avoid the choices that can wreck a life. Balance beats maxing one stat.'),
           h('h4', null, `Today · ${today.filter((g) => g.done).length}/${today.length} done · ⭐ ${s.stars} total`),
-          h('div', { class: 'goal-list big' }, ...today.map(goalRow)),
+          h('div', { class: 'goal-list big' }, ...today.map((g) => goalRow(g, on.goal))),
           h('h4', null, `Life goals · ${s.lifeGoalsDone.length}/${LIFE_GOALS.length}`),
           h('div', { class: 'life-goals' }, ...LIFE_GOALS.map((g) => {
             const done = s.lifeGoalsDone.includes(g.id);
@@ -220,7 +221,7 @@ export function createHud(s0: () => GameState, on: HudHandlers) {
         goalsKey = key;
         const done = s.dailyGoals.filter((g) => g.done).length;
         goalsHead.textContent = `🎯 Today's goals ${done}/${s.dailyGoals.length} ${goalsOpen ? '▾' : '▸'}`;
-        goalsList.replaceChildren(...s.dailyGoals.map(goalRow));
+        goalsList.replaceChildren(...s.dailyGoals.map((g) => goalRow(g, on.goal)));
         const next = nextLifeGoals(s, 1)[0];
         if (next) goalsList.append(h('div', { class: 'goal life' }, h('span', null, '🏆'), h('span', null, `Next life goal: ${next.text}`)));
         if (tab === 'goals') renderBody();
@@ -246,11 +247,12 @@ export function createHud(s0: () => GameState, on: HudHandlers) {
 
 export type Hud = ReturnType<typeof createHud>;
 
-function goalRow(g: GameState['dailyGoals'][number]) {
-  return h('div', { class: `goal ${g.done ? 'done' : ''}` },
+function goalRow(g: GameState['dailyGoals'][number], onGo: (id: string) => void) {
+  return h('button', { class: `goal ${g.done ? 'done' : ''}`, title: g.done ? 'Done!' : 'Tap to do this now', onclick: () => onGo(g.id) },
     h('span', { class: 'goal-check' }, g.done ? '✅' : g.icon),
     h('span', { class: 'goal-text' }, g.text),
     g.target > 1 && !g.done ? h('span', { class: 'goal-count' }, `${g.progress}/${g.target}`) : '',
+    g.done ? '' : h('span', { class: 'goal-go' }, '▶'),
   );
 }
 

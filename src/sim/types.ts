@@ -15,6 +15,9 @@ export interface Look {
   shirt: string;
   pants: string;
   build: number;
+  /** player-only extras */
+  accessory?: 'none' | 'backpack' | 'headphones' | 'cap' | 'glasses';
+  eyes?: string;
 }
 
 export interface Person {

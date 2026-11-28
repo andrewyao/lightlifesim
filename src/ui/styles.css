@@ -40,12 +40,15 @@ h4 { margin: 1em 0 0.4em; color: var(--muted); font-weight: 500; }
 .goals-head { font-family: Fredoka, sans-serif; font-weight: 600; font-size: 0.95em; width: 100%; text-align: left; padding: 0 0 4px; }
 .goals.closed .goal-list { display: none; }
 .goal-list { display: flex; flex-direction: column; gap: 4px; }
-.goal { display: flex; align-items: center; gap: 8px; font-size: 0.86em; padding: 4px 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.06); }
+.goal { width: 100%; text-align: left; cursor: pointer; transition: background 0.15s; display: flex; align-items: center; gap: 8px; font-size: 0.86em; padding: 4px 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.06); }
 .goal-list.big .goal { font-size: 0.95em; padding: 8px 10px; }
 .goal.done { background: rgba(110, 231, 168, 0.14); color: #c9f7df; }
 .goal.done .goal-text { text-decoration: line-through; opacity: 0.8; }
 .goal.life { background: rgba(255, 216, 77, 0.1); color: #f6e7a8; font-size: 0.78em; }
 .goal-text { flex: 1; }
+.goal:not(.done):hover { background: rgba(124, 243, 192, 0.16); }
+.goal-go { color: var(--accent); font-size: 0.8em; }
+#bubbles .goal-marker { pointer-events: auto; cursor: pointer; }
 .goal-count { font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
 .life-goals { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
 .life-goal { display: flex; gap: 8px; align-items: center; background: rgba(255, 255, 255, 0.05); padding: 8px 10px; border-radius: 12px; font-size: 0.85em; }

@@ -5,6 +5,7 @@ export const SKINS = ['#ffe0c7', '#f5c9a6', '#e0ac82', '#c68a5e', '#9c6644', '#6
 export const HAIRS = ['#1f1a17', '#4a3020', '#8b5a2b', '#d9b26f', '#e6643c', '#7b5cd6'];
 export const SHIRTS = ['#ef476f', '#ffd166', '#06d6a0', '#118ab2', '#9b5de5', '#f15bb5', '#ff8c42', '#ffffff'];
 export const PANTS = ['#264653', '#3d405b', '#6d597a', '#2b2d42', '#8d99ae', '#a68a64'];
+export const EYES = ['#5b3a1e', '#2e7dd1', '#3a9d5d', '#7b5cd6', '#8a8a8a', '#1b1b1b'];
 export const HAIR_STYLES: Look['hairStyle'][] = ['short', 'long', 'bun', 'curly', 'buzz'];
 
 interface NpcSeed {
