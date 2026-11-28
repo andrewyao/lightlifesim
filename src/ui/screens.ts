@@ -87,8 +87,13 @@ export function creatorScreen(onDone: (p: { name: string; gender: Gender; look: 
     const wrap = h('div', { class: 'seg' });
     const draw = () => wrap.replaceChildren(...vals.map((v) => h('button', { class: cur() === v ? 'on' : '', onclick: () => { set(v); refresh(); draw(); } }, label(v))));
     draw();
-    return wrap;
+    return Object.assign(wrap, { redraw: draw });
   };
+  let hairPicked = false;
+  const styleSeg = seg(HAIR_STYLES, () => look.hairStyle, (v) => {
+    look.hairStyle = v;
+    hairPicked = true;
+  }, hairStyleLabel);
 
   overlay().replaceChildren(
     h('div', { class: 'scrim creator' },
@@ -98,16 +103,23 @@ export function creatorScreen(onDone: (p: { name: string; gender: Gender; look: 
         h('div', { class: 'creator-body' },
           canvasHost,
           h('div', { class: 'creator-form' },
-            h('label', null, tr("Name"), name),
-            h('label', null, tr("Gender"), seg<Gender>(['female', 'male'], () => gender, (v) => (gender = v), (v) => (v === 'female' ? tr('♀ Female') : tr('♂ Male')))),
-            h('label', null, tr("Skin"), swatches(SKINS, 'skin')),
-            h('label', null, tr("Hair"), swatches(HAIRS, 'hair')),
-            h('label', null, tr("Eyes"), swatches(EYES, 'eyes')),
-            h('label', null, tr("Style"), seg(HAIR_STYLES, () => look.hairStyle, (v) => (look.hairStyle = v), hairStyleLabel)),
-            h('label', null, tr("Top"), swatches(SHIRTS, 'shirt')),
-            h('label', null, tr("Bottoms"), swatches(PANTS, 'pants')),
-            h('label', null, tr("Extra"), seg<NonNullable<Look['accessory']>>(['backpack', 'headphones', 'cap', 'glasses', 'none'], () => look.accessory ?? 'none', (v) => (look.accessory = v), (v) => ({ backpack: tr('🎒 Backpack'), headphones: tr('🎧 Phones'), cap: tr('🧢 Cap'), glasses: tr('👓 Glasses'), none: tr('None') })[v])),
-            h('label', null, tr("Build"), seg(['0.9', '1', '1.12'], () => String(look.build), (v) => (look.build = Number(v)), (v) => ({ '0.9': tr('Slim'), '1': tr('Average'), '1.12': tr('Broad') })[v] ?? v)),
+            h('label', { class: 'field' }, tr("Name"), name),
+            h('div', { class: 'field', role: 'group' }, tr("Gender"), seg<Gender>(['female', 'male'], () => gender, (v) => {
+              gender = v;
+              if (!hairPicked) {
+                look.hairStyle = v === 'female' ? 'long' : 'short';
+                styleSeg.redraw();
+              }
+            }, (v) => (v === 'female' ? tr('♀ Female') : tr('♂ Male')))),
+            h('div', { class: 'field', role: 'group' }, tr("Skin"), swatches(SKINS, 'skin')),
+            h('div', { class: 'field', role: 'group' }, tr("Hair"), swatches(HAIRS, 'hair')),
+            h('div', { class: 'field', role: 'group' }, tr("Eyes"), swatches(EYES, 'eyes')),
+            h('div', { class: 'field', role: 'group' }, tr("Style"), styleSeg),
+            h('div', { class: 'field', role: 'group' }, tr("Glasses"), seg<NonNullable<Look['glasses']>>(['none', 'round', 'square', 'sun'], () => look.glasses ?? 'none', (v) => (look.glasses = v), (v) => ({ none: tr('None'), round: tr('👓 Round'), square: tr('🤓 Square'), sun: tr('🕶️ Shades') })[v])),
+            h('div', { class: 'field', role: 'group' }, tr("Top"), swatches(SHIRTS, 'shirt')),
+            h('div', { class: 'field', role: 'group' }, tr("Bottoms"), swatches(PANTS, 'pants')),
+            h('div', { class: 'field', role: 'group' }, tr("Extra"), seg<NonNullable<Look['accessory']>>(['backpack', 'headphones', 'cap', 'none'], () => look.accessory ?? 'none', (v) => (look.accessory = v), (v) => ({ backpack: tr('🎒 Backpack'), headphones: tr('🎧 Phones'), cap: tr('🧢 Cap'), glasses: tr('👓 Glasses'), none: tr('None') })[v] ?? v)),
+            h('div', { class: 'field', role: 'group' }, tr("Build"), seg(['0.9', '1', '1.12'], () => String(look.build), (v) => (look.build = Number(v)), (v) => ({ '0.9': tr('Slim'), '1': tr('Average'), '1.12': tr('Broad') })[v] ?? v)),
           ),
         ),
         h('button', { class: 'btn primary big', onclick: () => { alive = false; renderer.dispose(); onDone({ name: (name.value || 'Alex').trim(), gender, look: { ...look } }); } }, tr("Begin life →")),

@@ -24,14 +24,14 @@ const L = (skin: number, hair: number, hairStyle: Look['hairStyle'], shirt: numb
 const at = (physical: number, appearance: number, intelligence: number, eq: number): Attributes => ({ physical, appearance, intelligence, eq });
 
 const CAST: NpcSeed[] = [
-  { name: 'Maya', gender: 'female', vibe: 'studious', attrs: at(45, 55, 82, 60), look: L(2, 0, 'bun', 3, 0) },
+  { name: 'Maya', gender: 'female', vibe: 'studious', attrs: at(45, 55, 82, 60), look: { ...L(2, 0, 'bun', 3, 0), glasses: 'round' } },
   { name: 'Jake', gender: 'male', vibe: 'party', attrs: at(62, 70, 38, 42), look: L(0, 3, 'short', 0, 1, 1.1) },
   { name: 'Priya', gender: 'female', vibe: 'kind', attrs: at(50, 60, 65, 85), look: L(3, 0, 'long', 6, 2) },
   { name: 'Marcus', gender: 'male', vibe: 'sporty', attrs: at(85, 65, 50, 55), look: L(5, 0, 'buzz', 2, 3, 1.15) },
   { name: 'Chloe', gender: 'female', vibe: 'popular', attrs: at(60, 85, 55, 50), look: L(1, 3, 'long', 5, 4) },
   { name: 'Tyler', gender: 'male', vibe: 'troubled', attrs: at(50, 55, 45, 30), look: L(1, 1, 'curly', 7, 3) },
   { name: 'Sofia', gender: 'female', vibe: 'sporty', attrs: at(80, 68, 58, 62), look: L(2, 1, 'bun', 4, 0) },
-  { name: 'Ethan', gender: 'male', vibe: 'studious', attrs: at(40, 48, 85, 45), look: L(0, 2, 'short', 1, 5) },
+  { name: 'Ethan', gender: 'male', vibe: 'studious', attrs: at(40, 48, 85, 45), look: { ...L(0, 2, 'short', 1, 5), glasses: 'square' } },
   { name: 'Zoe', gender: 'female', vibe: 'party', attrs: at(55, 75, 42, 48), look: L(0, 4, 'curly', 0, 2) },
   { name: 'Noah', gender: 'male', vibe: 'kind', attrs: at(58, 58, 62, 78), look: L(4, 0, 'curly', 3, 0) },
   { name: 'Ava', gender: 'female', vibe: 'troubled', attrs: at(45, 62, 52, 35), look: L(1, 5, 'short', 4, 1) },
