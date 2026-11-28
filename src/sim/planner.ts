@@ -34,6 +34,7 @@ interface Template {
 const T: Template[] = [
   { scene: 'library', icon: '📚', label: tr("Study at the library"), desc: tr("Quiet tables, study groups, books on money."), gains: [tr("🧠 Int")], risk: 0, slots: ['morning', 'afternoon', 'evening'] },
   { scene: 'gym', icon: '🏋️', label: tr("Hit the gym"), desc: tr("Weights, treadmills and pickup basketball."), gains: [tr("💪 Phys"), tr("✨ App")], risk: 0, slots: ['morning', 'afternoon', 'evening'] },
+  { scene: 'church', icon: '⛪', label: tr('Go to church'), desc: tr('Service, community meals, the kids’ program and seniors to visit.'), gains: [tr('💛 EQ'), tr('👥 Social')], risk: 0, slots: ['morning', 'afternoon'], ok: (s) => isWeekend(s) },
   { scene: 'park', icon: '🌳', label: tr("Go to the park"), desc: tr("Jog, volunteer, feed ducks, meet people."), gains: [tr("💪 Phys"), tr("💛 EQ")], risk: 0, slots: ['morning', 'afternoon'] },
   { scene: 'mall', icon: '🛍️', label: tr("Hang out at the mall"), desc: tr("New clothes, haircuts, food court."), gains: [tr("✨ App"), '−$'], risk: 1, slots: ['afternoon', 'evening'] },
   { scene: 'work', icon: '☕', label: tr("Work a café shift"), desc: tr("Earn money and learn to deal with people."), gains: ['💰 $', tr("💛 EQ")], risk: 0, slots: ['morning', 'afternoon', 'evening'], ok: (s) => s.player.age >= 15 && s.stage !== 'retired' },
@@ -105,7 +106,7 @@ export function commitPlan(s: GameState, picks: PlanOption[]) {
 export type Boost = Attr | 'assets';
 
 /** What each place mainly grows, used to pre-pick a plan that shores up your weakest area. */
-export const SCENE_BOOST: Partial<Record<SceneId, Boost>> = { library: 'intelligence', gym: 'physical', park: 'eq', mall: 'appearance', work: 'assets' };
+export const SCENE_BOOST: Partial<Record<SceneId, Boost>> = { library: 'intelligence', gym: 'physical', church: 'eq', park: 'eq', mall: 'appearance', work: 'assets' };
 
 /** Your attributes from weakest to strongest (assets as a 0..100 score). */
 export function weakestFirst(s: GameState): Boost[] {
@@ -119,9 +120,13 @@ export function weakestFirst(s: GameState): Boost[] {
   return vals.sort((a, b) => a[1] - b[1]).map(([k]) => k);
 }
 
+/** Slots the player always chooses themselves: that's where unfamiliar places and the tough lessons are. */
+export const PLAYER_CHOICE_SLOTS: Slot[] = ['evening', 'night'];
+
 /**
- * Default picks for the day: forced slots keep their forced option; every other slot gets the place
- * that boosts your weakest attribute not already covered today. Risky places are never pre-picked.
+ * Default picks for the day: forced slots keep their forced option; morning and afternoon get the place
+ * that boosts your weakest attribute not already covered today. Evening and night are left for the player.
+ * Risky places are never pre-picked.
  */
 export function suggestPicks(s: GameState, slots: Slot[]): Map<Slot, PlanOption> {
   const out = new Map<Slot, PlanOption>();
@@ -136,6 +141,7 @@ export function suggestPicks(s: GameState, slots: Slot[]): Map<Slot, PlanOption>
       if (b) used.add(b);
       continue;
     }
+    if (PLAYER_CHOICE_SLOTS.includes(slot)) continue;
     const safe = opts.filter((o) => o.risk < 2 && !o.withNpc);
     let pick: PlanOption | undefined;
     for (const want of order) {

@@ -2,7 +2,7 @@ import { tr } from '../i18n';
 import * as THREE from 'three';
 import { assetScore, legacyScore, netWorth } from '../sim/attributes';
 import { LESSONS, LESSON_BY_ID } from '../sim/lessons';
-import { commitPlan, optionsFor, slotsToday, suggestPicks, type Boost, type PlanOption } from '../sim/planner';
+import { commitPlan, optionsFor, PLAYER_CHOICE_SLOTS, slotsToday, suggestPicks, type Boost, type PlanOption } from '../sim/planner';
 import { EYES, HAIRS, HAIR_STYLES, PANTS, SHIRTS, SKINS } from '../sim/state';
 import { ATTRS, type GameState, type Gender, type Look, type Slot } from '../sim/types';
 import { attrLabel, hairStyleLabel, sceneLabel } from '../i18n/labels';
@@ -152,7 +152,7 @@ export function plannerScreen(s: GameState, onDone: () => void, menu: { save(): 
       const pick = chosen.get(slot);
       return h('div', { class: `plan-col ${open === slot ? 'open' : ''} ${pick ? 'picked' : ''}` },
         h('button', { class: 'plan-col-head', 'aria-expanded': String(open === slot), onclick: () => { open = open === slot ? null : slot; draw(); } },
-          h('h3', null, SLOT_LABEL[slot]),
+          h('h3', null, SLOT_LABEL[slot], PLAYER_CHOICE_SLOTS.includes(slot) ? h('span', { class: 'your-call' }, tr('Your call tonight')) : ''),
           h('span', { class: 'pc-pick' }, pick ? `${pick.icon} ${pick.label}` : tr('Choose…')),
           h('span', { class: 'chev' }, '▾'),
         ),
@@ -170,6 +170,7 @@ export function plannerScreen(s: GameState, onDone: () => void, menu: { save(): 
       );
     }));
     go.disabled = slots.some((sl) => !chosen.has(sl));
+    go.textContent = go.disabled ? tr('Choose your evening first') : tr('Start the day →');
     drawGoals();
   };
 

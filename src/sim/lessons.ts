@@ -45,6 +45,8 @@ export const LESSONS: Lesson[] = [
   { id: 'mlm', icon: '🔺', title: tr("Most MLM sellers lose money"), text: tr("Multi-level marketing pays mostly for recruiting, not selling. Studies find the vast majority of participants earn less than they spend.") },
   { id: 'mortgage', icon: '🏡', title: tr("Buy less house than you’re approved for"), text: tr("A lender’s maximum isn’t your budget. Keeping housing costs under about a third of income leaves room to save, invest and handle surprises.") },
   { id: 'retirement', icon: '🏖️', title: tr("Never skip the employer match"), text: tr("A 401(k) match is an instant 100% return. Starting at 25 instead of 35 can roughly double what you retire with.") },
+  { id: 'service', icon: '🤲', title: tr('Helping others helps you too'), text: tr('Volunteering builds empathy, friendships and a sense of purpose, and people who regularly help others tend to be happier. You don’t need money to give: time and attention count.') },
+  { id: 'gratitude', icon: '🙏', title: tr('Gratitude is a habit'), text: tr('Noticing a few good things each day, and thanking the people behind them, lifts your mood and strengthens relationships. It gets easier the more you practice.') },
   { id: 'luck', icon: '🍀', title: tr("Getting lucky isn’t the same as making a good choice"), text: tr("Nothing bad happened this time. That doesn’t make the choice safe — risky choices are a lottery you eventually lose.") },
 ];
 

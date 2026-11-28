@@ -52,7 +52,8 @@ export type SceneId =
   | 'mall'
   | 'work'
   | 'party'
-  | 'pub';
+  | 'pub'
+  | 'church';
 
 export type Slot = 'morning' | 'afternoon' | 'evening' | 'night';
 

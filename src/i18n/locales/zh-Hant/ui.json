@@ -192,9 +192,11 @@
  "📊 My life": "📊 我的人生",
  "Dating": "交往中",
  "Not a friend yet": "還不是朋友",
- "⏳ {time} left": "⏳ 剩 {time}",
  "Goals: {done}/{total} completed": "目標：已完成 {done}/{total}",
  "Leave": "離開",
  "Pause": "暫停",
- "Play": "繼續"
+ "Play": "繼續",
+ "{time} left": "剩 {time}",
+ "Choose your evening first": "先選好今晚要做什麼",
+ "Your call tonight": "今晚由你決定"
 }

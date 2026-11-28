@@ -208,7 +208,7 @@ export class Game {
     while (out.length < slots && pool.length) {
       const i = Math.floor(rng(s) * pool.length);
       const [n] = pool.splice(i, 1);
-      if (n.vibe === 'mentor' && scene !== 'school' && scene !== 'park' && scene !== 'gym') continue;
+      if (n.vibe === 'mentor' && scene !== 'school' && scene !== 'park' && scene !== 'gym' && scene !== 'church') continue;
       if (rng(s) < 0.75 || n.dating || n.friendship > 40) out.push(n);
     }
     return out;

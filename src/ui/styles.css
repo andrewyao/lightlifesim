@@ -254,6 +254,7 @@ h4 { margin: 1em 0 0.4em; color: var(--muted); font-weight: 500; }
 .plan-card.on { border-color: var(--accent); background: rgba(124, 243, 192, 0.12); box-shadow: 0 0 0 4px rgba(124, 243, 192, 0.12); }
 .plan-card.risk3 { background: rgba(255, 79, 163, 0.08); }
 .plan-card small { color: var(--muted); font-size: 0.8em; }
+.your-call { margin-left: 8px; font-size: 0.72em; font-weight: 800; color: #ffb35c; background: rgba(255, 179, 92, 0.15); padding: 2px 8px; border-radius: 99px; vertical-align: middle; }
 .pc-suggest { font-size: 0.72em; font-weight: 800; color: #ffd84d; }
 .pc-top { display: flex; align-items: center; gap: 8px; }
 .pc-icon { font-size: 22px; }
@@ -461,3 +462,16 @@ h4 { margin: 1em 0 0.4em; color: var(--muted); font-weight: 500; }
   .tb-pause { width: 34px; }
   .queue { bottom: calc(18px + var(--safe-b)); }
 }
+
+/* Tighter bar: "Gym · Evening  1:20 left" on one line, then the goal count. */
+.topbar { padding: 6px 8px 5px; }
+.tb-title { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; overflow: hidden; }
+.tb-title .tb-where { flex: 0 1 auto; }
+.tb-time { color: var(--accent); font-size: 0.95em; }
+.tb-btn { height: 30px; }
+.tb-goals { padding: 3px 2px 0; font-size: 0.85em; }
+@media (max-width: 700px) {
+  .tb-title { gap: 8px; }
+}
+
+.plan-card-wrap > .btn.big:disabled { opacity: 1; background: #343b66; color: var(--muted); box-shadow: 0 -8px 24px rgba(20, 24, 50, 0.8); }

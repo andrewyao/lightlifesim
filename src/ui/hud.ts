@@ -39,7 +39,6 @@ export function createHud(on: HudHandlers) {
 
   const where = h('span', { class: 'tb-where' });
   const time = h('span', { class: 'tb-time' });
-  const fill = h('div', { class: 'tb-fill' });
   const pauseBtn = h('button', { class: 'tb-btn tb-pause', onclick: () => on.togglePause() });
   const leaveBtn = h('button', { class: 'tb-btn tb-leave', onclick: () => on.leave() }, tr('Leave'));
   let goalsOpen = false;
@@ -50,8 +49,7 @@ export function createHud(on: HudHandlers) {
   } });
   const goalsList = h('div', { class: 'goal-list big tb-list', hidden: true });
   const bar = h('div', { class: 'topbar panel' },
-    h('div', { class: 'tb-row' }, where, time, pauseBtn, leaveBtn),
-    h('div', { class: 'tb-track' }, fill),
+    h('div', { class: 'tb-row' }, h('span', { class: 'tb-title' }, where, time), pauseBtn, leaveBtn),
     goalsLine,
     goalsList,
   );
@@ -66,10 +64,8 @@ export function createHud(on: HudHandlers) {
     update(s: GameState, info: HudInfo) {
       where.textContent = `${info.scene} · ${info.slot}`;
       const left = Math.max(0, Math.ceil(info.minutesLeft));
-      time.textContent = tr('⏳ {time} left', { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` });
+      time.textContent = tr('{time} left', { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` });
       time.classList.toggle('low', left <= 30);
-      fill.style.width = `${(100 * Math.max(0, info.minutesLeft)) / info.minutesTotal}%`;
-      fill.classList.toggle('low', left <= 30);
       pauseBtn.textContent = info.paused ? '▶' : '⏸';
       pauseBtn.title = info.paused ? tr('Play') : tr('Pause');
       pauseBtn.classList.toggle('paused', info.paused);
