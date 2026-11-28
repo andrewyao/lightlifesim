@@ -23,6 +23,6 @@ export function languageChip(beforeSwitch: () => void): HTMLElement {
   const menu = h('div', { class: 'lang-menu panel', hidden: true },
     ...LOCALES.map((l) => h('button', { class: `lang-opt ${l === locale() ? 'on' : ''}`, onclick: () => switchTo(l, beforeSwitch) }, NAMES[l])),
   );
-  const chip = h('button', { class: 'chip', title: tr('Language'), onclick: () => (menu.hidden = !menu.hidden) }, `🌐 ${LOCALE_LABEL[locale()]}`);
+  const chip = h('button', { class: 'chip', title: tr('Language'), onclick: () => (menu.hidden = !menu.hidden) }, '🌐', h('span', { class: 'lang-code' }, ` ${LOCALE_LABEL[locale()]}`));
   return h('div', { class: 'lang-wrap' }, chip, menu);
 }

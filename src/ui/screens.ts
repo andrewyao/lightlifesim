@@ -149,7 +149,7 @@ export function plannerScreen(s: GameState, onDone: () => void) {
     h('div', { class: 'scrim planner' },
       h('div', { class: 'card plan-card-wrap' },
         h('div', { class: 'plan-head' },
-          h('h2', null, tr("Day {day} · {v}", { day: s.day, v: weekday ? 'School day' : 'Weekend' })),
+          h('h2', null, tr("Day {day} · {v}", { day: s.day, v: weekday ? tr('School day') : tr('Weekend') })),
           h('span', { class: 'muted' }, tr("Age {floor} · {money} · Pick one plan for each part of the day", { floor: Math.floor(s.player.age), money: money(s.money) })),
           h('p', { class: 'aim' }, tr("🎯 Grow all five — 💪 Physical ✨ Appearance 🧠 Intelligence 💛 EQ 💰 Assets. Each place grows different ones, and each plan comes with goals for the day.")),
           h('div', { class: 'aim-stats' }, ...ATTRS.map((k) => h('span', { class: 'tag' }, `${ATTR_META[k].icon} ${Math.round(s.player.attrs[k])}`)), h('span', { class: 'tag' }, `💰 ${money(netWorth(s))}`)),

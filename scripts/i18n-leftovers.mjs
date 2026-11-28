@@ -7,7 +7,7 @@ for (const f of files) {
   const visit = (n) => {
     if ((ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n)) && /[A-Za-z]{3,}[^]*\s[^]*[A-Za-z]{2,}|^[A-Z][a-z]{2,}/.test(n.text)) {
       let p = n.parent; let inTr = false;
-      for (let q = n; q; q = q.parent) if (ts.isCallExpression(q) && q.expression.getText(sf) === 'tr') { inTr = true; break; }
+      for (let q = n; q.parent; q = q.parent) if (ts.isCallExpression(q.parent) && q.parent.expression.getText(sf) === 'tr' && q.parent.arguments[0] === q) { inTr = true; break; }
       const isImport = ts.isImportDeclaration(p) || ts.isExportDeclaration(p);
       const isKey = ts.isPropertyAssignment(p) && p.name === n;
       const isClassAttr = ts.isPropertyAssignment(p) && ['class', 'style', 'className'].includes(p.name.getText(sf));

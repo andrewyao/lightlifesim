@@ -180,7 +180,7 @@ export function createHud(s0: () => GameState, on: HudHandlers) {
               h('button', { class: 'btn sm ghost', onclick: act(() => withdraw(s, a.id, s.holdings[a.id]), tr('Withdrew all')) }, tr("Sell")),
             ))),
           ...BIG_BUYS.map((b) => h('div', { class: 'acct' },
-            h('div', null, h('b', null, `${b.icon} ${b.label}`), h('small', null, `${money(b.price)} · ${b.blurb}${s.player.age < b.minAge ? ` (age ${b.minAge}+)` : ''}`)),
+            h('div', null, h('b', null, `${b.icon} ${b.label}`), h('small', null, `${money(b.price)} · ${b.blurb}${s.player.age < b.minAge ? tr(' (age {n}+)', { n: b.minAge }) : ''}`)),
             h('div', { class: 'acct-val' }, s.holdings[b.id] > 0 ? money(s.holdings[b.id]) : '—'),
             h('button', { class: 'btn sm', disabled: s.holdings[b.id] > 0 || s.player.age < b.minAge || s.money < b.price, onclick: act(() => bigBuy(s, b.id), tr('Bought: {item}', { item: b.label })) }, tr("Buy")),
           )),
@@ -212,7 +212,7 @@ export function createHud(s0: () => GameState, on: HudHandlers) {
     update(s: GameState, info: { scene: string; slot: string; speed: number; minutesLeft: number; queue: QueueChip[] }) {
       const hh = Math.floor(s.clock / 60) % 24;
       const mm = Math.floor(s.clock % 60);
-      clock.textContent = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')} · Day ${s.day} · Age ${Math.floor(s.player.age)}`;
+      clock.textContent = tr('{time} · Day {day} · Age {age}', { time: `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`, day: s.day, age: Math.floor(s.player.age) });
       where.replaceChildren(h('b', null, info.scene), h('span', { class: 'pill' }, info.slot), h('span', { class: 'left' }, tr("{v}h left", { v: Math.ceil(info.minutesLeft / 60 * 10) / 10 })));
       cash.textContent = `💵 ${money(s.money)}`;
       for (const b of speedBtns) b.classList.toggle('on', Number(b.dataset.n) === info.speed);

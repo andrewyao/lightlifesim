@@ -176,5 +176,12 @@
  "🩹 Injured": "🩹 受伤",
  "🩺 STI": "🩺 性传播感染",
  "unknown causes": "不明原因",
- "⭐ Goal": "⭐ 目标"
+ "⭐ Goal": "⭐ 目标",
+ "LifeSim: Choices": "人生模拟：选择",
+ "School day": "上学日",
+ "Weekend": "周末",
+ "{time} · Day {day} · Age {age}": "{time} · 第 {day} 天 · {age} 岁",
+ " (age {n}+)": "（{n} 岁以上）",
+ "{name} · you": "{name} · 你",
+ "Tap to do this goal": "点一下就去完成这个目标"
 }

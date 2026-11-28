@@ -4,6 +4,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { tr } from '../i18n';
 import { SimCamera } from './camera';
 import { isCachedMaterial } from './kit';
 import { createAvatar, type Avatar, type Pose } from './avatar';
@@ -153,7 +154,7 @@ export class Stage {
     this.camera.focus(built.spawn);
 
     const me = this.addActor(player.id, player, built.spawn);
-    this.youTag.textContent = `${player.name || 'You'} · you`;
+    this.youTag.textContent = tr('{name} · you', { name: player.name });
     this.youTag.hidden = !player.name;
     this.ripples = [];
     me.root.add(this.ring);
@@ -259,7 +260,7 @@ export class Stage {
       const el = document.createElement('div');
       el.className = 'goal-marker';
       el.textContent = `⭐ ${it.icon}`;
-      el.title = 'Tap to do this goal';
+      el.title = tr('Tap to do this goal');
       el.addEventListener('pointerdown', (e) => e.stopPropagation());
       el.addEventListener('click', () => this.onMarker(it.goalId, it.objectId));
       this.bubbleLayer.appendChild(el);
