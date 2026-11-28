@@ -1,5 +1,7 @@
 import { tr } from './index';
-import type { Education, Look, Slot, Vibe } from '../sim/types';
+import type { Attr, Education, Look, Slot, Vibe } from '../sim/types';
+
+export const attrLabel = (a: Attr): string => ({ physical: tr('Physical'), appearance: tr('Appearance'), intelligence: tr('Intelligence'), eq: tr('EQ') })[a];
 
 /** Display names for ids that are shown to the player. */
 export const vibeLabel = (v: Vibe): string =>

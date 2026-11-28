@@ -194,7 +194,7 @@ export function endScreen(s: GameState, onRestart: () => void) {
       h('div', { class: 'card end' },
         h('div', { class: 'card-icon' }, '🕊️'),
         h('h2', null, `${s.player.name}, ${Math.floor(s.player.age)}`),
-        h('p', { class: 'muted' }, tr("Passed away from {v}.", { v: s.causeOfDeath ?? 'unknown causes' })),
+        h('p', { class: 'muted' }, tr("Passed away from {v}.", { v: s.causeOfDeath ?? tr('unknown causes') })),
         h('div', { class: 'legacy' }, h('small', null, tr("Legacy score")), h('b', null, String(score))),
         h('div', { class: 'sum-grid' },
           ...(['physical', 'appearance', 'intelligence', 'eq'] as const).map((k) => h('div', { class: 'sum-row' }, h('span', null, `${ATTR_META[k].icon} ${ATTR_META[k].label}`), h('b', null, a[k].toFixed(0)))),

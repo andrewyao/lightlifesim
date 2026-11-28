@@ -10,7 +10,7 @@ import { mentorTip, socialOptions, doSocial, SOCIAL } from './sim/social';
 import { newGame, npcById } from './sim/state';
 import { applyActionSlice, payForAction, tickNeeds } from './sim/tick';
 import { clamp } from './sim/attributes';
-import { slotLabel, vibeLabel } from './i18n/labels';
+import { attrLabel, slotLabel, vibeLabel } from './i18n/labels';
 import { checkLifeGoals, goalsOnAction, goalsOnLeave, goalsOnSocial } from './sim/goals';
 import { ATTRS, NEEDS, type Attr, type DailyGoal, type GameState, type Need, type Npc, type SceneId } from './sim/types';
 import { $, toast } from './ui/dom';
@@ -202,7 +202,7 @@ export class Game {
       const opts: RadialOption[] = ordered.map((id) => ACTIONS[id]).filter(Boolean).map((a) => ({
         icon: a.icon,
         label: a.label,
-        badge: goalActions.has(a.id) ? '⭐ Goal' : a.gate ? Object.entries(a.gate).map(([k, v]) => `${k === 'eq' ? 'EQ' : k.slice(0, 3)} ${v}`).join(' ') : undefined,
+        badge: goalActions.has(a.id) ? tr('⭐ Goal') : a.gate ? Object.entries(a.gate).map(([k, v]) => `${attrLabel(k as Attr)} ${v}`).join(' ') : undefined,
         disabled: canDo(s, a) ? undefined : whyNot(s, a),
         run: () => (a.id === 'callRide' ? this.callRide() : this.enqueue({ kind: 'object', obj: o, action: a })),
       }));
@@ -212,7 +212,7 @@ export class Game {
     const npc = npcById(s, hit.id);
     const wantsChat = s.dailyGoals.some((g) => !g.done && g.kind === 'social');
     if (!npc) return;
-    const opts = socialOptions(s, npc).map((a) => ({ icon: a.icon, label: a.label, badge: wantsChat && ['talk', 'joke', 'compliment', 'deepTalk'].includes(a.id) ? '⭐ Goal' : a.gateEq ? `EQ ${a.gateEq}` : undefined, run: () => this.enqueue({ kind: 'social', npc, social: a.id }) }));
+    const opts = socialOptions(s, npc).map((a) => ({ icon: a.icon, label: a.label, badge: wantsChat && ['talk', 'joke', 'compliment', 'deepTalk'].includes(a.id) ? tr('⭐ Goal') : a.gateEq ? `EQ ${a.gateEq}` : undefined, run: () => this.enqueue({ kind: 'social', npc, social: a.id }) }));
     const locked = SOCIAL.filter((a) => a.gateEq && s.player.attrs.eq < a.gateEq).map((a) => ({ icon: a.icon, label: a.label, disabled: tr('Needs EQ {n}', { n: a.gateEq! }), run: () => {} }));
     openRadial(hit.x, hit.y, `${npc.name} · ${vibeLabel(npc.vibe)}`, [...opts, ...locked]);
   }
@@ -544,7 +544,7 @@ export class Game {
     const queue = this.queue.map((j, i) => {
       const progress = i === 0 && this.running?.phase === 'doing' ? this.running.done / (j.kind === 'object' ? j.action.minutes : SOCIAL.find((x) => j.kind === 'social' && x.id === j.social)?.minutes ?? 10) : 0;
       if (j.kind === 'object') return { icon: j.action.icon, label: j.action.label, progress };
-      if (j.kind === 'social') return { icon: SOCIAL.find((x) => x.id === j.social)?.icon ?? '💬', label: tr("{social} with {name}", { social: j.social, name: j.npc.name }), progress };
+      if (j.kind === 'social') return { icon: SOCIAL.find((x) => x.id === j.social)?.icon ?? '💬', label: tr("{social} with {name}", { social: SOCIAL.find((x) => x.id === j.social)?.label ?? j.social, name: j.npc.name }), progress };
       return { icon: '👣', label: tr("Walk"), progress };
     });
     return { scene: this.scene?.title ?? '', slot: pick ? slotLabel(pick.slot) : '', speed: this.speed, minutesLeft: Math.max(0, s.sceneMinutesLeft), queue };
@@ -558,7 +558,7 @@ const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowlef
 function whyNot(s: GameState, a: ActionDef): string {
   if (a.minAge !== undefined && s.player.age < a.minAge) return tr("Age {minAge}+", { minAge: a.minAge });
   if (a.money && s.money < -a.money) return tr("Not enough money");
-  if (a.gate) return tr("Needs {join}", { join: Object.entries(a.gate).map(([k, v]) => `${k === 'eq' ? 'EQ' : k} ${v}`).join(', ') });
+  if (a.gate) return tr("Needs {join}", { join: Object.entries(a.gate).map(([k, v]) => `${attrLabel(k as Attr)} ${v}`).join(', ') });
   return tr("Unavailable");
 }
 
