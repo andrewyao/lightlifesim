@@ -5,7 +5,7 @@ import { applyOutcome, makeCtx } from './events/engine';
 import { MILESTONES } from './events/milestones';
 import { advanceYears, endDay, giveRaise } from './life';
 import { spend } from './finance';
-import { commitPlan, optionsFor } from './planner';
+import { commitPlan, optionsFor, suggestPicks } from './planner';
 import { newGame } from './state';
 import { applyActionSlice } from './tick';
 import { findPath, makeGrid } from '../world/pathfinding';
@@ -234,5 +234,29 @@ describe('pathfinding into a closed pocket', () => {
     const g = makeGrid(6, walls);
     const path = findPath(g, [-5, -5], [0, 0]);
     for (const [x, z] of path) expect(Math.abs(x) > 2.2 || Math.abs(z) > 2.2).toBe(true);
+  });
+});
+
+describe('suggested plan', () => {
+  it('pre-picks the place that boosts the weakest attribute, keeps school, never a party', () => {
+    const s = fresh();
+    s.day = 1;
+    s.player.attrs = { physical: 50, appearance: 50, intelligence: 20, eq: 45, };
+    s.money = 5000;
+    const picks = suggestPicks(s, ['morning', 'afternoon', 'evening']);
+    expect(picks.get('morning')?.scene).toBe('school');
+    expect(picks.get('afternoon')?.scene).toBe('library');
+    expect(picks.get('evening')?.scene).not.toBe('library');
+    for (const p of picks.values()) expect(p.risk).toBeLessThan(2);
+  });
+
+  it('weak physical → gym', () => {
+    const s = fresh();
+    s.day = 3;
+    s.money = 5000;
+    s.player.attrs = { physical: 10, appearance: 60, intelligence: 60, eq: 60 };
+    const picks = suggestPicks(s, ['morning', 'afternoon', 'evening', 'night']);
+    expect([...picks.values()].some((p) => p.scene === 'gym')).toBe(true);
+    expect([...picks.values()].every((p) => p.scene !== 'party' && p.scene !== 'pub')).toBe(true);
   });
 });

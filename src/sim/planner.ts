@@ -3,7 +3,8 @@ import { sceneLabel } from '../i18n/labels';
 import { makeDailyGoals } from './goals';
 import { isWeekend } from './life';
 import { npcById } from './state';
-import type { GameState, PlanPick, SceneId, Slot } from './types';
+import { assetScore } from './attributes';
+import type { Attr, GameState, PlanPick, SceneId, Slot } from './types';
 
 export interface PlanOption extends PlanPick {
   icon: string;
@@ -15,6 +16,8 @@ export interface PlanOption extends PlanPick {
   required?: boolean;
   /** skipping school: counts toward suspension */
   skip?: boolean;
+  /** pre-picked because it boosts this (one of your weakest) attribute */
+  suggestedFor?: Boost;
 }
 
 interface Template {
@@ -97,4 +100,54 @@ export function commitPlan(s: GameState, picks: PlanOption[]) {
     s.gpa = Math.max(0, s.gpa - 0.15);
     if (skips >= 3 && !s.flags.includes('suspended')) s.flags.push('suspended');
   }
+}
+
+export type Boost = Attr | 'assets';
+
+/** What each place mainly grows, used to pre-pick a plan that shores up your weakest area. */
+export const SCENE_BOOST: Partial<Record<SceneId, Boost>> = { library: 'intelligence', gym: 'physical', park: 'eq', mall: 'appearance', work: 'assets' };
+
+/** Your attributes from weakest to strongest (assets as a 0..100 score). */
+export function weakestFirst(s: GameState): Boost[] {
+  const vals: [Boost, number][] = [
+    ['physical', s.player.attrs.physical],
+    ['appearance', s.player.attrs.appearance],
+    ['intelligence', s.player.attrs.intelligence],
+    ['eq', s.player.attrs.eq],
+    ['assets', assetScore(s)],
+  ];
+  return vals.sort((a, b) => a[1] - b[1]).map(([k]) => k);
+}
+
+/**
+ * Default picks for the day: forced slots keep their forced option; every other slot gets the place
+ * that boosts your weakest attribute not already covered today. Risky places are never pre-picked.
+ */
+export function suggestPicks(s: GameState, slots: Slot[]): Map<Slot, PlanOption> {
+  const out = new Map<Slot, PlanOption>();
+  const order = weakestFirst(s);
+  const used = new Set<Boost>();
+  for (const slot of slots) {
+    const opts = optionsFor(s, slot);
+    const forced = opts.find((o) => o.required) ?? (opts.length === 1 ? opts[0] : undefined);
+    if (forced) {
+      out.set(slot, forced);
+      const b = SCENE_BOOST[forced.scene];
+      if (b) used.add(b);
+      continue;
+    }
+    const safe = opts.filter((o) => o.risk < 2 && !o.withNpc);
+    let pick: PlanOption | undefined;
+    for (const want of order) {
+      if (used.has(want)) continue;
+      pick = safe.find((o) => SCENE_BOOST[o.scene] === want);
+      if (pick) {
+        used.add(want);
+        break;
+      }
+    }
+    pick ??= safe.find((o) => o.scene === 'home') ?? safe[0] ?? opts[0];
+    if (pick) out.set(slot, { ...pick, suggestedFor: SCENE_BOOST[pick.scene] });
+  }
+  return out;
 }

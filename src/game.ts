@@ -18,7 +18,7 @@ import { $, toast } from './ui/dom';
 import { clearOverlay, showEvent, showOutcome } from './ui/eventCard';
 import { createHud, type Hud } from './ui/hud';
 import { closeRadial, openRadial, type RadialOption } from './ui/radial';
-import { showControlsHint } from './ui/hint';
+import { runTour } from './ui/tour';
 import { creatorScreen, endScreen, plannerScreen, summaryScreen, titleScreen } from './ui/screens';
 import { SCENES } from './world/scenes';
 import type { BuiltScene, SceneObject } from './world/scenes/types';
@@ -104,7 +104,7 @@ export class Game {
       changed: () => this.onShopChange(),
       goal: (id) => this.doGoal(id),
       save: () => this.saveNow(),
-      help: () => showControlsHint(this.stage.mobile, true),
+      help: () => this.tour(true),
       findMe: () => this.stage.camera.focus(this.stage.playerPos()),
       quit: () => {
         this.saveNow();
@@ -117,6 +117,13 @@ export class Game {
     this.relabelPlan();
     if (s.plan.length && s.pickIndex < s.plan.length) this.enterScene(s.midScene);
     else this.plan();
+  }
+
+  /** First-day tour over the live HUD; the game pauses while it's open. */
+  private tour(force: boolean) {
+    if (this.mode !== 'scene') return;
+    const was = this.speed;
+    runTour(this.stage.mobile, { force, onStart: () => this.setSpeed(0), onEnd: () => this.setSpeed(was || 1) });
   }
 
   /** Save mid-scene without losing progress: the running action is refunded, the scene resumes on load. */
@@ -174,7 +181,7 @@ export class Game {
       if (n) setTimeout(() => this.stage.bubble(n.id, tr('Hey {name}! 👋', { name: s.player.name })), 600);
     }
     if (s.queuedEvents.length) setTimeout(() => this.fireQueued(), 900);
-    else showControlsHint(this.stage.mobile);
+    else setTimeout(() => this.tour(false), 700);
     if (s.flags.includes('hungover') && s.pickIndex === 0) toast(tr("🤕 Hungover: everything is harder today"), 'bad');
   }
 
