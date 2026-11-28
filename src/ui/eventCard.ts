@@ -84,6 +84,26 @@ export function showOutcome(ap: Applied, onDone: () => void) {
   overlay.replaceChildren(h('div', { class: 'scrim' }, card));
 }
 
+let noteTimer = 0;
+
+/**
+ * Non-blocking result: the event card is already gone, the game keeps running, and this note fades out
+ * by itself (tap to dismiss). New lessons show their title; the full text is in the journal.
+ */
+export function showOutcomeNote(ap: Applied) {
+  const o = ap.outcome;
+  const lesson = ap.newLesson ? LESSON_BY_ID[ap.newLesson] : undefined;
+  document.querySelector('.outcome-note')?.remove();
+  clearTimeout(noteTimer);
+  const note = h('button', { class: `outcome-note ${o.tone ?? 'neutral'}`, onclick: () => note.remove() },
+    h('p', null, o.text),
+    ap.deltas.length ? h('div', { class: 'deltas' }, ...ap.deltas.map((d) => h('span', { class: `delta ${d.bad ? 'neg' : 'pos'}` }, d.text))) : '',
+    lesson ? h('div', { class: 'note-lesson' }, tr('📓 New lesson: {title}', { title: `${lesson.icon} ${lesson.title}` })) : '',
+  );
+  document.body.append(note);
+  noteTimer = window.setTimeout(() => note.remove(), lesson ? 7000 : 5000);
+}
+
 export function clearOverlay() {
   $('#overlay').replaceChildren();
 }

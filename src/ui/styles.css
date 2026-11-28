@@ -475,3 +475,11 @@ h4 { margin: 1em 0 0.4em; color: var(--muted); font-weight: 500; }
 }
 
 .plan-card-wrap > .btn.big:disabled { opacity: 1; background: #343b66; color: var(--muted); box-shadow: 0 -8px 24px rgba(20, 24, 50, 0.8); }
+
+/* ---- Event result note (non-blocking) ---- */
+.outcome-note { position: fixed; z-index: 35; left: 50%; translate: -50% 0; bottom: calc(76px + var(--safe-b)); width: min(440px, calc(100vw - 20px)); text-align: left; padding: 12px 14px; border-radius: 16px; background: var(--panel-solid); border: 1px solid var(--line); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4); animation: pop 0.25s; }
+.outcome-note p { margin: 0 0 6px; font-size: 0.92em; line-height: 1.4; }
+.outcome-note.good { border-color: rgba(110, 231, 168, 0.55); }
+.outcome-note.bad { border-color: rgba(255, 122, 122, 0.6); }
+.outcome-note .deltas { margin: 4px 0 0; }
+.note-lesson { margin-top: 6px; font-size: 0.82em; font-weight: 800; color: #ffd84d; }

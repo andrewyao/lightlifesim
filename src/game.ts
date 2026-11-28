@@ -15,7 +15,7 @@ import { attrLabel, sceneLabel, slotLabel, vibeLabel } from './i18n/labels';
 import { checkLifeGoals, goalsOnAction, goalsOnLeave, goalsOnSocial } from './sim/goals';
 import { ATTRS, NEEDS, type Attr, type DailyGoal, type GameState, type Need, type Npc, type SceneId } from './sim/types';
 import { $, toast } from './ui/dom';
-import { clearOverlay, showEvent, showOutcome } from './ui/eventCard';
+import { clearOverlay, showEvent, showOutcome, showOutcomeNote } from './ui/eventCard';
 import { createHud, type Hud } from './ui/hud';
 import { closeRadial, openRadial, type RadialOption } from './ui/radial';
 import { runTour } from './ui/tour';
@@ -389,13 +389,19 @@ export class Game {
     const ap = applyOutcome(this.s, ev, o);
     this.stage.restyle(this.s.player);
     this.refreshBadges();
-    showOutcome(ap, () => {
-      clearOverlay();
-      this.event = null;
-      if (!this.s.alive) return this.gameOver();
-      if (o.leave) return this.leaveScene();
-      if (this.s.queuedEvents.length) this.fireQueued();
-    });
+    // Death keeps a full card so it can't be missed; everything else closes the event right away.
+    if (!this.s.alive) {
+      return showOutcome(ap, () => {
+        clearOverlay();
+        this.event = null;
+        this.gameOver();
+      });
+    }
+    clearOverlay();
+    this.event = null;
+    showOutcomeNote(ap);
+    if (o.leave) return this.leaveScene();
+    if (this.s.queuedEvents.length) this.fireQueued();
   }
 
   private leaveScene() {

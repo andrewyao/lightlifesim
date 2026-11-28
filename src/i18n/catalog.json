@@ -1003,6 +1003,7 @@
  "📓 Lesson unlocked": "ui",
  "📓 Lessons": "ui",
  "📓 New lesson unlocked": "ui",
+ "📓 New lesson: {title}": "ui",
  "📓 Remember": "ui",
  "📝 Caught cheating": "ui",
  "📸 Leaked photo": "ui",
