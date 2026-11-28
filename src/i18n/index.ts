@@ -68,6 +68,12 @@ export function tr(source: string, params?: Record<string, string | number>): st
   return text.replace(/\{(\w+)\}/g, (m, k: string) => (k in params ? String(params[k]) : m));
 }
 
+/**
+ * Mark English text for translation without translating it yet. Use it for text that is saved in
+ * the game state and must follow a later language switch; call tr() on it when displaying.
+ */
+export const msg = (english: string): string => english;
+
 export function catalogFor(l: Locale): Catalog {
   return CATALOGS[l];
 }

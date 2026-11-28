@@ -1,4 +1,5 @@
 import { tr } from '../i18n';
+import { sceneLabel } from '../i18n/labels';
 import { makeDailyGoals } from './goals';
 import { isWeekend } from './life';
 import { npcById } from './state';
@@ -61,7 +62,7 @@ export function optionsFor(s: GameState, slot: Slot): PlanOption[] {
     if (inv.scene === 'party' && (slot === 'evening' || slot === 'night') && isWeekend(s)) {
       out.unshift({ scene: 'party', slot, withNpc: npc.id, icon: '🎉', label: tr("{name}'s party", { name: npc.name }), desc: tr("{name} says \"everyone\" is coming. Parents are out of town.", { name: npc.name }), gains: [tr("🎉 Fun"), tr("👥 Social")], risk: 3 });
     } else if (inv.scene !== 'party' && slot !== 'night') {
-      out.unshift({ scene: inv.scene, slot, withNpc: npc.id, icon: '🤝', label: tr("Hang out with {name}", { name: npc.name }), desc: tr("{name} invited you to the {scene}.", { name: npc.name, scene: inv.scene }), gains: [tr("👥 Social"), tr("💛 EQ")], risk: 0 });
+      out.unshift({ scene: inv.scene, slot, withNpc: npc.id, icon: '🤝', label: tr("Hang out with {name}", { name: npc.name }), desc: tr("{name} invited you to the {scene}.", { name: npc.name, scene: sceneLabel(inv.scene) }), gains: [tr("👥 Social"), tr("💛 EQ")], risk: 0 });
     }
   }
   if (slot === 'night' && isWeekend(s) && s.player.age < 18 && s.player.age >= 16 && !out.some((o) => o.scene === 'pub')) {

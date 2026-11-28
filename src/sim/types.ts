@@ -155,4 +155,6 @@ export interface GameState {
   stars: number;
   /** highest impairment reached in the current scene */
   peakImpairment: number;
+  /** true while a scene is in progress, so a reload resumes it instead of restarting it */
+  midScene: boolean;
 }

@@ -1,8 +1,9 @@
+import { attrLabel } from '../i18n/labels';
 import { tr } from '../i18n';
 import { applyAttrs, applyNeeds, attractiveness, clamp } from './attributes';
 import { log, unlock } from './life';
 import { rng } from './rng';
-import type { GameState, Npc } from './types';
+import type { Attr, GameState, Npc } from './types';
 
 export interface SocialAction {
   id: string;
@@ -133,5 +134,5 @@ export function mentorTip(s: GameState): string {
   if (a.intelligence < 35) return tr("“Grades open doors. Thirty focused minutes at the library beats three hours half-scrolling.”");
   if (a.eq < 35) return tr("“Next time you talk to someone, ask two questions before you talk about yourself.”");
   const lowest = (Object.entries(a) as [string, number][]).sort((x, y) => x[1] - y[1])[0][0];
-  return tr("“You’re doing well. Your weakest area is {v}. Balance beats being great at one thing.”", { v: lowest === 'eq' ? 'EQ' : lowest });
+  return tr("“You’re doing well. Your weakest area is {v}. Balance beats being great at one thing.”", { v: attrLabel(lowest as Attr) });
 }

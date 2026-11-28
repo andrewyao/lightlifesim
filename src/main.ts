@@ -1,8 +1,8 @@
 import './ui/styles.css';
-import { locale, setLocale, tr } from './i18n';
+import { locale, tr } from './i18n';
 import { Game } from './game';
 
-setLocale(locale());
+document.documentElement.lang = locale();
 document.title = tr('LifeSim: Choices');
 
 const game = new Game();

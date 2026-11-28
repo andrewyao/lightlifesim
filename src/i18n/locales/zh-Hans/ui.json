@@ -183,5 +183,10 @@
  "{time} · Day {day} · Age {age}": "{time} · 第 {day} 天 · {age} 岁",
  " (age {n}+)": "（{n} 岁以上）",
  "{name} · you": "{name} · 你",
- "Tap to do this goal": "点一下就去完成这个目标"
+ "Tap to do this goal": "点一下就去完成这个目标",
+ "another place": "其他地方",
+ "🤕 Hungover": "🤕 宿醉",
+ "⛓️ Addicted": "⛓️ 成瘾",
+ "♀ Female": "♀ 女生",
+ "♂ Male": "♂ 男生"
 }

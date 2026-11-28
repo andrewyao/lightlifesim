@@ -94,6 +94,7 @@ export function newGame(player: Omit<Person, 'id' | 'age' | 'attrs'>, seed = Dat
     lifeGoalsDone: [],
     stars: 0,
     peakImpairment: 0,
+    midScene: false,
   };
   s.report.moneyBefore = netWorth(s);
   return s;

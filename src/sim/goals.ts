@@ -1,4 +1,4 @@
-import { tr } from '../i18n';
+import { msg, tr } from '../i18n';
 import { applyAttrs, assetScore, netWorth } from './attributes';
 import { log, unlock } from './life';
 import type { Attr, Attributes, DailyGoal, GameState, SceneId } from './types';
@@ -16,37 +16,37 @@ interface GoalTemplate {
 /** One goal per planned scene, so the day's plan tells you what to aim for in each place. */
 const BY_SCENE: Record<SceneId, GoalTemplate[]> = {
   school: [
-    { text: tr("Pay attention in 2 classes"), icon: '✏️', actions: ['attendClass'], kind: 'action', target: 2, reward: { intelligence: 1 } },
-    { text: tr("Ask the teacher a question"), icon: '🙋', actions: ['askQuestion'], kind: 'action', target: 1, reward: { eq: 0.5, intelligence: 0.5 } },
+    { text: msg("Pay attention in 2 classes"), icon: '✏️', actions: ['attendClass'], kind: 'action', target: 2, reward: { intelligence: 1 } },
+    { text: msg("Ask the teacher a question"), icon: '🙋', actions: ['askQuestion'], kind: 'action', target: 1, reward: { eq: 0.5, intelligence: 0.5 } },
   ],
   library: [
-    { text: tr("Study at the library"), icon: '🤓', actions: ['study', 'studyGroup'], kind: 'action', target: 1, reward: { intelligence: 1 } },
-    { text: tr("Read about investing"), icon: '📈', actions: ['researchMoney'], kind: 'action', target: 1, reward: { intelligence: 0.5 } },
+    { text: msg("Study at the library"), icon: '🤓', actions: ['study', 'studyGroup'], kind: 'action', target: 1, reward: { intelligence: 1 } },
+    { text: msg("Read about investing"), icon: '📈', actions: ['researchMoney'], kind: 'action', target: 1, reward: { intelligence: 0.5 } },
   ],
-  gym: [{ text: tr("Do 2 workouts"), icon: '🏋️', actions: ['workout', 'treadmill', 'basketball', 'yoga'], kind: 'action', target: 2, reward: { physical: 1 } }],
+  gym: [{ text: msg("Do 2 workouts"), icon: '🏋️', actions: ['workout', 'treadmill', 'basketball', 'yoga'], kind: 'action', target: 2, reward: { physical: 1 } }],
   park: [
-    { text: tr("Go for a jog"), icon: '👟', actions: ['jog', 'basketball'], kind: 'action', target: 1, reward: { physical: 0.8 } },
-    { text: tr("Volunteer at the clean-up"), icon: '🧹', actions: ['volunteer'], kind: 'action', target: 1, reward: { eq: 1 } },
+    { text: msg("Go for a jog"), icon: '👟', actions: ['jog', 'basketball'], kind: 'action', target: 1, reward: { physical: 0.8 } },
+    { text: msg("Volunteer at the clean-up"), icon: '🧹', actions: ['volunteer'], kind: 'action', target: 1, reward: { eq: 1 } },
   ],
   mall: [
-    { text: tr("Upgrade your look"), icon: '✂️', actions: ['haircut', 'buyClothes'], kind: 'action', target: 1, reward: { appearance: 1 }, ok: (s) => s.money >= 35 },
-    { text: tr("Window shop without buying"), icon: '👀', actions: ['browse'], kind: 'action', target: 1, reward: { eq: 0.5 } },
+    { text: msg("Upgrade your look"), icon: '✂️', actions: ['haircut', 'buyClothes'], kind: 'action', target: 1, reward: { appearance: 1 }, ok: (s) => s.money >= 35 },
+    { text: msg("Window shop without buying"), icon: '👀', actions: ['browse'], kind: 'action', target: 1, reward: { eq: 0.5 } },
   ],
   work: [
-    { text: tr("Work a full shift"), icon: '💼', actions: ['shift'], kind: 'action', target: 1, reward: { eq: 0.5 } },
-    { text: tr("Help 2 customers"), icon: '🤝', actions: ['helpCustomer'], kind: 'action', target: 2, reward: { eq: 1 } },
+    { text: msg("Work a full shift"), icon: '💼', actions: ['shift'], kind: 'action', target: 1, reward: { eq: 0.5 } },
+    { text: msg("Help 2 customers"), icon: '🤝', actions: ['helpCustomer'], kind: 'action', target: 2, reward: { eq: 1 } },
   ],
   party: [
-    { text: tr("Have fun and stay in control"), icon: '🧠', kind: 'sober', target: 1, reward: { eq: 1.5 } },
+    { text: msg("Have fun and stay in control"), icon: '🧠', kind: 'sober', target: 1, reward: { eq: 1.5 } },
   ],
-  pub: [{ text: tr("Stay in control tonight"), icon: '🧠', kind: 'sober', target: 1, reward: { eq: 1.5 } }],
+  pub: [{ text: msg("Stay in control tonight"), icon: '🧠', kind: 'sober', target: 1, reward: { eq: 1.5 } }],
   home: [
-    { text: tr("Do homework or read"), icon: '📚', actions: ['homework', 'read', 'onlineCourse'], kind: 'action', target: 1, reward: { intelligence: 1 } },
-    { text: tr("Shower and get ready"), icon: '🚿', actions: ['shower', 'groom'], kind: 'action', target: 1, reward: { appearance: 0.8 } },
+    { text: msg("Do homework or read"), icon: '📚', actions: ['homework', 'read', 'onlineCourse'], kind: 'action', target: 1, reward: { intelligence: 1 } },
+    { text: msg("Shower and get ready"), icon: '🚿', actions: ['shower', 'groom'], kind: 'action', target: 1, reward: { appearance: 0.8 } },
   ],
 };
 
-const SOCIAL_GOAL: GoalTemplate = { text: tr("Have 2 good chats with people"), icon: '💬', kind: 'social', target: 2, reward: { eq: 1 } };
+const SOCIAL_GOAL: GoalTemplate = { text: msg("Have 2 good chats with people"), icon: '💬', kind: 'social', target: 2, reward: { eq: 1 } };
 
 /** Build today's goals from the plan: one per scene (the first that fits) plus a social goal, max 4. */
 export function makeDailyGoals(s: GameState): DailyGoal[] {

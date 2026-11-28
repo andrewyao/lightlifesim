@@ -7,10 +7,11 @@ import { endDay, SCENE_MINUTES, SLOT_START, startDayReport, unlock } from './sim
 import { rng } from './sim/rng';
 import { load, save } from './sim/save';
 import { mentorTip, socialOptions, doSocial, SOCIAL } from './sim/social';
+import { optionsFor } from './sim/planner';
 import { newGame, npcById } from './sim/state';
 import { applyActionSlice, payForAction, tickNeeds } from './sim/tick';
 import { clamp } from './sim/attributes';
-import { attrLabel, slotLabel, vibeLabel } from './i18n/labels';
+import { attrLabel, sceneLabel, slotLabel, vibeLabel } from './i18n/labels';
 import { checkLifeGoals, goalsOnAction, goalsOnLeave, goalsOnSocial } from './sim/goals';
 import { ATTRS, NEEDS, type Attr, type DailyGoal, type GameState, type Need, type Npc, type SceneId } from './sim/types';
 import { $, toast } from './ui/dom';
@@ -102,19 +103,35 @@ export class Game {
       toggleFreeWill: () => (this.s.freeWill = !this.s.freeWill),
       changed: () => this.onShopChange(),
       goal: (id) => this.doGoal(id),
-      save: () => save(this.s),
+      save: () => this.saveNow(),
       help: () => showControlsHint(this.stage.mobile, true),
       findMe: () => this.stage.camera.focus(this.stage.playerPos()),
       quit: () => {
-        save(this.s);
+        this.saveNow();
         toast(tr("Game saved"), 'good');
         this.title();
       },
     });
     this.hud.init();
     this.hud.hide();
-    if (s.plan.length && s.pickIndex < s.plan.length) this.enterScene();
+    this.relabelPlan();
+    if (s.plan.length && s.pickIndex < s.plan.length) this.enterScene(s.midScene);
     else this.plan();
+  }
+
+  /** Save mid-scene without losing progress: the running action is refunded, the scene resumes on load. */
+  private saveNow() {
+    this.dropRunning();
+    this.queue = [];
+    save(this.s);
+  }
+
+  /** Plan labels are saved already translated; rebuild them so a language switch applies to today's plan too. */
+  private relabelPlan() {
+    for (const p of this.s.plan) {
+      const o = optionsFor(this.s, p.slot).find((x) => x.scene === p.scene && x.withNpc === p.withNpc);
+      if (o) p.label = o.label;
+    }
   }
 
   private plan() {
@@ -127,13 +144,16 @@ export class Game {
     });
   }
 
-  private enterScene() {
+  private enterScene(resume = false) {
     const s = this.s;
     const pick = s.plan[s.pickIndex];
-    s.clock = SLOT_START[pick.slot];
-    s.sceneMinutesLeft = SCENE_MINUTES;
-    s.sceneEventsFired = [];
-    s.peakImpairment = s.impairment;
+    if (!resume) {
+      s.clock = SLOT_START[pick.slot];
+      s.sceneMinutesLeft = SCENE_MINUTES;
+      s.sceneEventsFired = [];
+      s.peakImpairment = s.impairment;
+    }
+    s.midScene = true;
     this.lastEventAt = s.clock - 30;
     this.queue = [];
     this.dropRunning();
@@ -148,7 +168,7 @@ export class Game {
     this.mode = 'scene';
     this.hud!.show();
     this.hud!.refreshBody();
-    toast(pick.label === built.title ? built.title : `${built.title} · ${pick.label}`, "neutral", 2200);
+    toast(pick.withNpc || pick.label !== built.title ? `${built.title} · ${pick.label}` : built.title, 'neutral', 2200);
     if (pick.withNpc) {
       const n = npcById(s, pick.withNpc);
       if (n) setTimeout(() => this.stage.bubble(n.id, tr('Hey {name}! 👋', { name: s.player.name })), 600);
@@ -189,7 +209,7 @@ export class Game {
     }
     if (hit.kind === 'self') {
       openRadial(hit.x, hit.y, s.player.name, [
-        { icon: '🧭', label: tr("Think it over"), run: () => toast(mentorTip(s).replace(/[“”]/g, ''), 'neutral', 5200) },
+        { icon: '🧭', label: tr("Think it over"), run: () => toast(mentorTip(s).replace(/[“”「」]/g, ''), 'neutral', 5200) },
         { icon: '💧', label: tr("Drink water"), run: () => this.enqueueAction(ACTIONS.water) },
         ...(s.impairment > 20 ? [{ icon: '🚕', label: tr("Call a ride home"), run: () => this.callRide() }] : []),
       ]);
@@ -364,6 +384,7 @@ export class Game {
     this.dropRunning();
     if (this.scene) this.celebrate(goalsOnLeave(s, this.scene.id));
     s.pickIndex += 1;
+    s.midScene = false;
     save(s);
     if (s.pickIndex < s.plan.length) return this.enterScene();
     this.mode = 'modal';
@@ -386,7 +407,7 @@ export class Game {
   private celebrate(goals: DailyGoal[]) {
     for (const g of goals) {
       const reward = Object.entries(g.reward).map(([k, v]) => `+${v} ${({ physical: '💪', appearance: '✨', intelligence: '🧠', eq: '💛' } as Record<string, string>)[k]}`).join(' ');
-      toast(tr("✅ Goal complete: {text}  {reward} ⭐", { text: g.text, reward: reward }), 'good', 3400);
+      toast(tr("✅ Goal complete: {text}  {reward} ⭐", { text: tr(g.text), reward: reward }), 'good', 3400);
     }
     for (const lg of checkLifeGoals(this.s)) toast(tr("🏆 Life goal achieved: {text}!", { text: lg.text }), 'lesson', 4200);
     if (goals.length) this.refreshGoalMarkers();
@@ -412,8 +433,8 @@ export class Game {
       closeRadial();
       return this.enqueue({ kind: 'object', obj: o, action: a });
     }
-    const where = g.scene ? SCENE_TITLE[g.scene] : 'another place';
-    toast(tr("You can do “{text}” at {where} later today.", { text: g.text, where: where }), 'neutral', 3200);
+    const where = g.scene ? sceneLabel(g.scene) : tr('another place');
+    toast(tr("You can do “{text}” at {where} later today.", { text: tr(g.text), where: where }), 'neutral', 3200);
   }
 
   private refreshGoalMarkers() {
@@ -551,7 +572,6 @@ export class Game {
   }
 }
 
-const SCENE_TITLE: Record<SceneId, string> = { home: tr('home'), school: tr('school'), library: tr('the library'), gym: tr('the gym'), park: tr('the park'), mall: tr('the mall'), work: tr('the café'), party: tr('the party'), pub: tr('the bar') };
 
 const MOVE_KEYS = new Set(['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright']);
 

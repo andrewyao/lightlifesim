@@ -1,5 +1,9 @@
 import { tr } from './index';
-import type { Attr, Education, Look, Slot, Vibe } from '../sim/types';
+import type { Attr, Education, Look, SceneId, Slot, Vibe } from '../sim/types';
+
+/** Place name used inside sentences ("at the gym"). */
+export const sceneLabel = (s: SceneId): string =>
+  ({ home: tr('home'), school: tr('school'), library: tr('the library'), gym: tr('the gym'), park: tr('the park'), mall: tr('the mall'), work: tr('the café'), party: tr('the party'), pub: tr('the bar') })[s];
 
 export const attrLabel = (a: Attr): string => ({ physical: tr('Physical'), appearance: tr('Appearance'), intelligence: tr('Intelligence'), eq: tr('EQ') })[a];
 

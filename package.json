@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "i18n:extract": "node scripts/i18n-extract.mjs",
     "i18n:check": "node scripts/i18n-extract.mjs --check",
-    "i18n:leftovers": "node scripts/i18n-leftovers.mjs $(find src -name '*.ts' ! -name '*.test.ts' ! -path 'src/i18n/*')"
+    "i18n:leftovers": "node scripts/i18n-leftovers.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"

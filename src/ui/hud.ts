@@ -115,10 +115,10 @@ export function createHud(s0: () => GameState, on: HudHandlers) {
         const rows = NEEDS.map((k) => bar(s.needs[k], '', NEED_META[k].label, NEED_META[k].icon));
         if (s.impairment > 1) rows.unshift(bar(s.impairment, '#c77dff', tr('Impairment'), '🌀'));
         const tags = [];
-        if (s.flags.includes('hungover')) tags.push('🤕 Hungover');
+        if (s.flags.includes('hungover')) tags.push(tr('🤕 Hungover'));
         if (s.sleepDebt > 1) tags.push(tr('😵 Sleep debt ×{n}', { n: s.sleepDebt }));
         if (s.flags.includes('vapes')) tags.push(tr('💨 Nicotine habit'));
-        if (s.flags.includes('addicted')) tags.push('⛓️ Addicted');
+        if (s.flags.includes('addicted')) tags.push(tr('⛓️ Addicted'));
         body.replaceChildren(h('div', { class: 'grid2' }, ...rows), tags.length ? h('div', { class: 'tags' }, ...tags.map((t) => h('span', { class: 'tag bad' }, t))) : '');
         break;
       }
@@ -254,7 +254,7 @@ export type Hud = ReturnType<typeof createHud>;
 function goalRow(g: GameState['dailyGoals'][number], onGo: (id: string) => void) {
   return h('button', { class: `goal ${g.done ? 'done' : ''}`, title: g.done ? tr("Done!") : tr("Tap to do this now"), onclick: () => onGo(g.id) },
     h('span', { class: 'goal-check' }, g.done ? '✅' : g.icon),
-    h('span', { class: 'goal-text' }, g.text),
+    h('span', { class: 'goal-text' }, tr(g.text)),
     g.target > 1 && !g.done ? h('span', { class: 'goal-count' }, `${g.progress}/${g.target}`) : '',
     g.done ? '' : h('span', { class: 'goal-go' }, '▶'),
   );

@@ -20,6 +20,7 @@ export function load(): GameState | null {
     s.lifeGoalsDone ??= [];
     s.stars ??= 0;
     s.peakImpairment ??= 0;
+    s.midScene ??= false;
     return s;
   } catch {
     return null;
