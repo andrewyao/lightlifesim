@@ -96,6 +96,8 @@ export class Game {
 
   private begin(s: GameState) {
     this.s = s;
+    // Continue can resume straight into a scene, which doesn't draw its own overlay; clear the title screen.
+    clearOverlay();
     this.hud = createHud({
       leave: () => this.leaveScene(),
       cancel: (i) => this.cancel(i),
