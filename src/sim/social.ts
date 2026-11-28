@@ -85,7 +85,7 @@ export function doSocial(s: GameState, n: Npc, id: string): SocialResult {
       const scene = n.vibe === 'sporty' ? 'gym' : n.vibe === 'studious' ? 'library' : n.vibe === 'party' || n.vibe === 'troubled' ? 'party' : n.vibe === 'popular' ? 'mall' : 'park';
       s.invitations.push({ npc: n.id, scene });
       bump(3);
-      return say(`${n.name} is in! It'll show up in tomorrow's plans.`, true, n.vibe === 'troubled' || n.vibe === 'party' ? 'peer' : undefined);
+      return say(`${n.name} is in! Look for the invite in your plans — parties only happen on weekend nights.`, true, n.vibe === 'troubled' || n.vibe === 'party' ? 'peer' : undefined);
     }
     case 'advice':
       bump(4);

@@ -27,7 +27,10 @@ export function applyActionSlice(s: GameState, a: ActionDef, fraction: number) {
     for (const [k, v] of Object.entries(a.attrs)) d[k] = (v ?? 0) * fraction * ((v ?? 0) > 0 ? eff : 1);
     applyAttrs(s, d);
   }
-  if (a.impairment) s.impairment = clamp(s.impairment + a.impairment * fraction);
+  if (a.impairment) {
+    s.impairment = clamp(s.impairment + a.impairment * fraction);
+    s.peakImpairment = Math.max(s.peakImpairment, s.impairment);
+  }
   if (a.id === 'shift' && (s.stage === 'teen' || s.stage === 'young')) s.money += s.wage * (a.minutes / 60) * fraction;
 }
 

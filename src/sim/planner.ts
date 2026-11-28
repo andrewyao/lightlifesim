@@ -85,7 +85,8 @@ function dedupe(xs: PlanOption[]): PlanOption[] {
 export function commitPlan(s: GameState, picks: PlanOption[]) {
   s.plan = picks.map(({ scene, slot, label, withNpc }) => ({ scene, slot, label, withNpc }));
   s.pickIndex = 0;
-  s.invitations = [];
+  // Invitations wait for a day that has a matching slot; the ones you accepted are used up.
+  s.invitations = s.invitations.filter((inv) => !picks.some((p) => p.withNpc === inv.npc)).slice(-4);
   s.dailyGoals = makeDailyGoals(s);
   if (picks.some((p) => p.slot === 'morning' && p.label.startsWith('Skip'))) {
     const skips = (s.firedEventsEver.skipSchool = (s.firedEventsEver.skipSchool ?? 0) + 1);

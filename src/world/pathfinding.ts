@@ -58,6 +58,8 @@ export function findPath(g: Grid, from: [number, number], to: [number, number]):
   gScore[start] = 0;
   f[start] = 0;
   const closed = new Uint8Array(n * n);
+  let best = start;
+  let bestH = Math.hypot(si - gi, sj - gj);
   while (open.length) {
     let bi = 0;
     for (let k = 1; k < open.length; k++) if (f[open[k]] < f[open[bi]]) bi = k;
@@ -66,6 +68,11 @@ export function findPath(g: Grid, from: [number, number], to: [number, number]):
     closed[cur] = 1;
     const ci = cur % n;
     const cj = (cur / n) | 0;
+    const hCur = Math.hypot(ci - gi, cj - gj);
+    if (hCur < bestH) {
+      bestH = hCur;
+      best = cur;
+    }
     for (let di = -1; di <= 1; di++)
       for (let dj = -1; dj <= 1; dj++) {
         if (!di && !dj) continue;
@@ -84,12 +91,16 @@ export function findPath(g: Grid, from: [number, number], to: [number, number]):
         }
       }
   }
+  // Unreachable goal: walk to the closest cell we could reach instead of through furniture.
+  const reached = goal === start || came[goal] !== -1;
+  const end = reached ? goal : best;
   const cells: number[] = [];
-  for (let c = goal; c !== -1 && c !== start; c = came[c]) cells.push(c);
-  if (cells.length === 0 && start !== goal) return [to];
+  for (let c = end; c !== -1 && c !== start; c = came[c]) cells.push(c);
   cells.reverse();
   const pts: [number, number][] = cells.map((c) => [center(g, c % n), center(g, (c / n) | 0)]);
-  pts.push(to);
+  const toCellIdx = toCell(to[1], g.half, g.cell, g.n) * g.n + toCell(to[0], g.half, g.cell, g.n);
+  if (reached && !g.blocked[toCellIdx]) pts.push(to);
+  if (!pts.length) return [];
   return smooth(g, from, pts);
 }
 

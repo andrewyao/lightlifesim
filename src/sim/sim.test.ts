@@ -3,7 +3,8 @@ import { checkChance, failureOdds, lifespan, netWorth } from './attributes';
 import { ACTIONS } from './actions';
 import { applyOutcome, makeCtx } from './events/engine';
 import { MILESTONES } from './events/milestones';
-import { advanceYears, endDay } from './life';
+import { advanceYears, endDay, giveRaise } from './life';
+import { spend } from './finance';
 import { commitPlan, optionsFor } from './planner';
 import { newGame } from './state';
 import { applyActionSlice } from './tick';
@@ -188,5 +189,50 @@ describe('goals', () => {
     s.holdings.index = 100;
     expect(checkLifeGoals(s).map((g) => g.id)).toContain('invest');
     expect(checkLifeGoals(s).map((g) => g.id)).not.toContain('invest');
+  });
+});
+
+describe('review fixes', () => {
+  it('a down payment comes out of cash first, then savings', () => {
+    const s = fresh();
+    s.money = 15000;
+    s.holdings.savings = 10000;
+    expect(spend(s, 20000)).toBe(true);
+    expect(s.money).toBe(0);
+    expect(s.holdings.savings).toBe(5000);
+    expect(spend(s, 20000)).toBe(false);
+    expect(s.holdings.savings).toBe(5000);
+  });
+
+  it('a raise goes to wage as a teen and to salary with a career', () => {
+    const s = fresh();
+    giveRaise(s, 0.1);
+    expect(s.wage).toBeCloseTo(15.4);
+    s.stage = 'adult';
+    s.job = 'analyst';
+    s.salary = 50000;
+    giveRaise(s, 0.2);
+    expect(s.salary).toBe(60000);
+  });
+
+  it('an unreachable target walks to the nearest reachable spot, not through walls', () => {
+    const g = makeGrid(5, [{ x: 0, z: 0, w: 2.5, d: 2.5 }]);
+    const path = findPath(g, [-4, -4], [0, 0]);
+    const [ex, ez] = path[path.length - 1];
+    expect(Math.abs(ex) > 1 || Math.abs(ez) > 1).toBe(true);
+  });
+});
+
+describe('pathfinding into a closed pocket', () => {
+  it('stops outside instead of walking through the walls', () => {
+    const walls = [
+      { x: 0, z: -2, w: 5, d: 0.5 },
+      { x: 0, z: 2, w: 5, d: 0.5 },
+      { x: -2, z: 0, w: 0.5, d: 5 },
+      { x: 2, z: 0, w: 0.5, d: 5 },
+    ];
+    const g = makeGrid(6, walls);
+    const path = findPath(g, [-5, -5], [0, 0]);
+    for (const [x, z] of path) expect(Math.abs(x) > 2.2 || Math.abs(z) > 2.2).toBe(true);
   });
 });

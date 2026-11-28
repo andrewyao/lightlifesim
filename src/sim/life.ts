@@ -206,6 +206,12 @@ export function endDay(s: GameState): boolean {
   return true;
 }
 
+/** A raise applies to whatever pays you now: the hourly wage while young, the salary once you have a career. */
+export function giveRaise(s: GameState, pct: number) {
+  if (s.salary > 0 && (s.stage === 'adult' || s.job)) s.salary = Math.round(s.salary * (1 + pct));
+  else s.wage = Math.round(s.wage * (1 + pct) * 100) / 100;
+}
+
 export function die(s: GameState, cause: string) {
   s.alive = false;
   s.causeOfDeath = cause;

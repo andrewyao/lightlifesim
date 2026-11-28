@@ -1,3 +1,5 @@
+import { giveRaise } from '../life';
+import { spend } from '../finance';
 import type { GameEvent } from './types';
 
 const E = (e: GameEvent) => e;
@@ -15,17 +17,19 @@ export const ADULT_EVENTS: GameEvent[] = [
       {
         label: 'Take it',
         tone: 'neutral',
-        resolve: (c) =>
-          c.check('intelligence', 45)
+        resolve: (c) => {
+          giveRaise(c.s, 0.2);
+          return c.check('intelligence', 45)
             ? { text: 'The new role stretches you in the best way. Your first paycheck makes it real.', money: 400, attrs: { intelligence: 2 }, needs: { energy: -10 }, lesson: 'work', tone: 'good' }
-            : { text: 'The pay is better, the hours are brutal. You\'re learning, but you\'re tired.', money: 300, needs: { energy: -20, social: -10 }, lesson: 'burnout', tone: 'neutral' },
+            : { text: 'The pay is better, the hours are brutal. You\'re learning, but you\'re tired.', money: 300, needs: { energy: -20, social: -10 }, lesson: 'burnout', tone: 'neutral' };
+        },
       },
       {
         label: 'Use it to negotiate with your current boss',
         tone: 'safe',
         gate: { eq: 50 },
         resolve: (c) =>
-          c.check('eq', 50)
+          c.check('eq', 50) && (giveRaise(c.s, 0.2), true)
             ? { text: 'Your boss matches it. Same desk, more money, and they know your value now.', money: 300, attrs: { eq: 2 }, lesson: 'negotiation', tone: 'good' }
             : { text: 'Your boss can\'t match. At least you know your market value now.', attrs: { eq: 1 }, lesson: 'negotiation', tone: 'neutral' },
       },
@@ -266,8 +270,7 @@ export const ADULT_EVENTS: GameEvent[] = [
         label: 'Buy the bigger house you\'re "approved" for',
         tone: 'risky',
         resolve: (c) => {
-          if (c.s.money + c.s.holdings.savings < 20000) return { text: 'You don\'t have enough for the down payment anyway. Maybe that\'s a blessing.', lesson: 'mortgage', tone: 'neutral' };
-          c.s.holdings.savings = Math.max(0, c.s.holdings.savings - 20000);
+          if (!spend(c.s, 20000)) return { text: 'You don\'t have enough for the down payment anyway. Maybe that\'s a blessing.', lesson: 'mortgage', tone: 'neutral' };
           c.s.holdings.house += 400000;
           c.s.holdings.debt += 380000;
           return { text: 'Gorgeous house. Every paycheck now disappears into the mortgage, and nothing is left over.', needs: { fun: -10 }, lesson: 'mortgage', tone: 'neutral' };
@@ -278,8 +281,7 @@ export const ADULT_EVENTS: GameEvent[] = [
         tone: 'safe',
         gate: { intelligence: 45 },
         resolve: (c) => {
-          if (c.s.money + c.s.holdings.savings < 10000) return { text: 'Not quite enough saved yet. You set a down-payment goal.', lesson: 'mortgage', tone: 'neutral' };
-          c.s.holdings.savings = Math.max(0, c.s.holdings.savings - 10000);
+          if (!spend(c.s, 10000)) return { text: 'Not quite enough saved yet. You set a down-payment goal.', lesson: 'mortgage', tone: 'neutral' };
           c.s.holdings.house += 220000;
           c.s.holdings.debt += 210000;
           return { text: 'You own a home and still have breathing room every month.', needs: { fun: 10 }, lesson: 'mortgage', tone: 'good' };
