@@ -6,6 +6,8 @@ export default defineConfig({
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
+      // Registered from main.ts so a new deploy takes over (and reloads) on the next visit instead of the one after.
+      injectRegister: false,
       includeAssets: ['icon.svg'],
       manifest: {
         name: 'LifeSim: Choices',

@@ -416,3 +416,19 @@ h4 { margin: 1em 0 0.4em; color: var(--muted); font-weight: 500; }
   .queue { bottom: calc(20px + var(--safe-b)); }
   .plan-tools .btn.sm { padding: 6px 9px; }
 }
+
+/* ---- Simplest scene screen ---- */
+.scene-panel .scene-timer { margin: 0 0 8px; }
+.scene-timer .timer-text { display: block; font-size: 1.6em; font-variant-numeric: tabular-nums; }
+.scene-panel .goals-head { font-size: 1.05em; }
+.leave-bottom { position: absolute; left: 50%; translate: -50% 0; bottom: calc(18px + var(--safe-b)); font-size: 1.15em; padding: 14px 34px; border-radius: 16px; }
+.paused-banner { position: absolute; left: 50%; top: calc(16px + var(--safe-t)); translate: -50% 0; padding: 16px 26px; border-radius: 18px; background: var(--panel-solid); border: 2px solid var(--accent); font-family: Fredoka, var(--cjk); font-size: 1.2em; font-weight: 600; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4); animation: pop 0.2s; }
+.paused-banner[hidden] { display: none; }
+.npc-badge { position: absolute; left: 0; top: 0; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; font-size: 14px; font-weight: 800; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25); }
+.npc-badge.friend { background: #fff3c4; }
+.npc-badge.stranger { background: rgba(255, 255, 255, 0.85); color: #6b6f8f; }
+@media (max-width: 700px) {
+  .leave-bottom { bottom: calc(16px + var(--safe-b)); padding: 13px 30px; }
+  .queue { bottom: calc(86px + var(--safe-b)); left: 50%; translate: -50% 0; }
+  .paused-banner { top: auto; bottom: calc(90px + var(--safe-b)); }
+}

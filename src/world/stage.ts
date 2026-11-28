@@ -84,6 +84,7 @@ export class Stage {
   private ripples: { mesh: THREE.Mesh; age: number }[] = [];
   private steering = false;
   private goalMarkers: { el: HTMLDivElement; at: THREE.Vector3 }[] = [];
+  private npcBadges = new Map<string, HTMLDivElement>();
   readonly mobile: boolean;
   onPick: (hit: { kind: 'object'; obj: SceneObject; x: number; y: number } | { kind: 'npc'; id: string; x: number; y: number } | { kind: 'ground'; point: THREE.Vector3 } | { kind: 'self'; x: number; y: number }) => void = () => {};
 
@@ -143,6 +144,8 @@ export class Stage {
     }
     for (const b of this.bubbles) b.el.remove();
     this.setGoalMarkers([]);
+    for (const b of this.npcBadges.values()) b.remove();
+    this.npcBadges.clear();
     this.bubbles = [];
     this.actors.clear();
     this.current = built;
@@ -238,6 +241,21 @@ export class Stage {
       ground.z = THREE.MathUtils.clamp(ground.z, -half, half);
       this.ripple(ground);
       this.onPick({ kind: 'ground', point: ground });
+    }
+  }
+
+  /** Small badge over each NPC's head: who is already your friend, and who isn't yet. */
+  setNpcBadges(items: { id: string; icon: string; friend: boolean; title: string }[]) {
+    for (const it of items) {
+      let el = this.npcBadges.get(it.id);
+      if (!el) {
+        el = document.createElement('div');
+        this.bubbleLayer.appendChild(el);
+        this.npcBadges.set(it.id, el);
+      }
+      el.className = `npc-badge ${it.friend ? 'friend' : 'stranger'}`;
+      el.textContent = it.icon;
+      el.title = it.title;
     }
   }
 
@@ -433,6 +451,10 @@ export class Stage {
       const v = m.at.clone().project(this.camera.cam);
       const bob = Math.sin(t * 3) * 4;
       m.el.style.transform = `translate(${rect.left + ((v.x + 1) / 2) * rect.width}px, ${rect.top + ((1 - v.y) / 2) * rect.height + bob}px) translate(-50%, -100%)`;
+    }
+    for (const [id, el] of this.npcBadges) {
+      const p = this.screenOf(id);
+      if (p) el.style.transform = `translate(${p.x}px, ${p.y - 6}px) translate(-50%, -100%)`;
     }
     const sp = this.screenOf('player');
     if (sp && !this.youTag.hidden) this.youTag.style.transform = `translate(${sp.x}px, ${sp.y - 34}px) translate(-50%, -100%)`;

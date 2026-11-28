@@ -163,10 +163,8 @@
  "♀ Female": "♀ 女生",
  "♂ Male": "♂ 男生",
  "Choose…": "选择…",
- "Part {n} of {total}": "第 {n}/{total} 段",
  "Pick {n} more to see every goal.": "再选 {n} 个时段就能看到全部目标。",
  "{n} goals": "{n} 个目标",
- "⏳ {time} left here": "⏳ 这里还剩 {time}",
  "🎯 Today's goals": "🎯 今日目标",
  "📍 anywhere": "📍 任何地方",
  "📍 {place}": "📍 {place}",
@@ -191,10 +189,12 @@
  "🛋️ Buy for home": "🛋️ 家具选购",
  "✨ Suggested: boosts your {attr}": "✨ 推荐：提升你的{attr}",
  "Go ▶": "去做 ▶",
- "Later: {list}": "稍后：{list}",
  "Leave to go to the next part of your day. Your stats, money and journal are under 📊 My life when you plan each day. Have a great first day!": "点离开就会前往下一段行程。每天规划时，可以在“📊 我的人生”查看属性、金钱和日志。祝你第一天顺利！",
  "Tap a goal and your character goes to do it. The count shows how many are left today. ⭐ marks the things that help.": "点一个目标，角色就会去完成它。上面的数字显示今天还剩几个目标。⭐ 标出能帮你完成目标的东西。",
- "🎉 All {total} goals done today!": "🎉 今天 {total} 个目标全部完成！",
- "🎯 {n} of {total} goals left today": "🎯 今天还剩 {n}/{total} 个目标",
- "📊 My life": "📊 我的人生"
+ "📊 My life": "📊 我的人生",
+ "⏸ Paused, tap to continue": "⏸ 已暂停，点一下继续",
+ "🎯 {n} goals left": "🎯 还剩 {n} 个目标",
+ "🎉 All goals done!": "🎉 目标全部完成！",
+ "Dating": "恋爱中",
+ "Not a friend yet": "还不是朋友"
 }
