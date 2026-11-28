@@ -54,6 +54,7 @@ export class Game {
   private last = performance.now();
   private t = 0;
   private keys = new Set<string>();
+  private touring = false;
   private lastEventAt = -999;
 
   constructor() {
@@ -78,6 +79,9 @@ export class Game {
       if (e.key === '1' || e.key === '2' || e.key === '3') this.setSpeed(Number(e.key));
     });
     requestAnimationFrame(this.loop);
+    // Save when the page is closed, hidden or reloaded by an update, so a scene resumes where it was.
+    addEventListener('pagehide', () => this.saveOnExit());
+    document.addEventListener('visibilitychange', () => document.hidden && this.saveOnExit());
     this.title();
   }
 
@@ -102,6 +106,7 @@ export class Game {
       leave: () => this.leaveScene(),
       cancel: (i) => this.cancel(i),
       goal: (id) => this.doGoal(id),
+      resume: () => this.setSpeed(1),
     });
     this.hud.hide();
     this.relabelPlan();
@@ -109,11 +114,28 @@ export class Game {
     else this.plan();
   }
 
+  private saveOnExit() {
+    if (!this.s || this.mode === 'menu' || !this.s.alive) return;
+    this.dropRunning();
+    this.queue = [];
+    save(this.s);
+  }
+
   /** First-day tour over the live HUD; the game pauses while it's open. */
   private tour(force: boolean) {
     if (this.mode !== 'scene') return;
     const was = this.speed;
-    runTour(this.stage.mobile, { force, onStart: () => this.setSpeed(0), onEnd: () => this.setSpeed(was || 1) });
+    runTour(this.stage.mobile, {
+      force,
+      onStart: () => {
+        this.touring = true;
+        this.setSpeed(0);
+      },
+      onEnd: () => {
+        this.touring = false;
+        this.setSpeed(was || 1);
+      },
+    });
   }
 
 
@@ -163,9 +185,9 @@ export class Game {
     this.stage.camera.resetView();
     this.stage.camera.focus(built.spawn.clone().multiplyScalar(0.75));
     this.refreshGoalMarkers();
+    this.refreshBadges();
     this.mode = 'scene';
     this.hud!.show();
-    toast(pick.withNpc || pick.label !== built.title ? `${built.title} · ${pick.label}` : built.title, 'neutral', 2200);
     if (pick.withNpc) {
       const n = npcById(s, pick.withNpc);
       if (n) setTimeout(() => this.stage.bubble(n.id, tr('Hey {name}! 👋', { name: s.player.name })), 600);
@@ -337,6 +359,7 @@ export class Game {
       this.stage.bubble(r.job.npc.id, res.good ? '😊' : '😕', 1600);
       toast(res.text, res.good ? 'good' : 'bad', 2600);
       this.celebrate(goalsOnSocial(s, res.good));
+      this.refreshBadges();
       if (res.lesson && s.report.lessons.includes(res.lesson)) toast(tr("📓 Lesson unlocked"), 'lesson', 2000);
     }
   }
@@ -365,6 +388,7 @@ export class Game {
     const o = c.resolve(ev.ctx);
     const ap = applyOutcome(this.s, ev, o);
     this.stage.restyle(this.s.player);
+    this.refreshBadges();
     showOutcome(ap, () => {
       clearOverlay();
       this.event = null;
@@ -432,6 +456,13 @@ export class Game {
     }
     const where = g.scene ? sceneLabel(g.scene) : tr('another place');
     toast(tr("You can do “{text}” at {where} later today.", { text: tr(g.text), where: where }), 'neutral', 3200);
+  }
+
+  private refreshBadges() {
+    this.stage.setNpcBadges(this.present.map((n) => {
+      const friend = n.friendship >= 30;
+      return { id: n.id, friend: friend || n.dating, icon: n.dating ? '💕' : friend ? '💛' : '❓', title: n.dating ? tr('Dating') : friend ? tr('Friend') : tr('Not a friend yet') };
+    }));
   }
 
   private refreshGoalMarkers() {
@@ -555,7 +586,7 @@ export class Game {
       if (j.kind === 'social') return { icon: SOCIAL.find((x) => x.id === j.social)?.icon ?? '💬', label: tr("{social} with {name}", { social: SOCIAL.find((x) => x.id === j.social)?.label ?? j.social, name: j.npc.name }), progress };
       return { icon: '👣', label: tr("Walk"), progress };
     });
-    return { scene: this.scene?.title ?? '', sceneId: this.scene?.id, slot: pick ? slotLabel(pick.slot) : '', speed: this.speed, minutesLeft: Math.max(0, s.sceneMinutesLeft), minutesTotal: SCENE_MINUTES, part: s.pickIndex + 1, parts: s.plan.length, queue };
+    return { scene: this.scene?.title ?? '', sceneId: this.scene?.id, slot: pick ? slotLabel(pick.slot) : '', paused: this.speed === 0 && !this.touring, speed: this.speed, minutesLeft: Math.max(0, s.sceneMinutesLeft), minutesTotal: SCENE_MINUTES, part: s.pickIndex + 1, parts: s.plan.length, queue };
   }
 }
 

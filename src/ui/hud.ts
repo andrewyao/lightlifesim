@@ -1,5 +1,4 @@
 import { tr } from '../i18n';
-import { sceneLabel } from '../i18n/labels';
 import type { DailyGoal, GameState, SceneId } from '../sim/types';
 import { $, h } from './dom';
 
@@ -15,6 +14,7 @@ export interface HudHandlers {
   leave(): void;
   cancel(i: number): void;
   goal(id: string): void;
+  resume(): void;
 }
 
 export interface HudInfo {
@@ -26,6 +26,8 @@ export interface HudInfo {
   part: number;
   parts: number;
   queue: QueueChip[];
+  /** paused by the player (space bar); shows a banner that resumes on tap */
+  paused: boolean;
 }
 
 /**
@@ -37,18 +39,16 @@ export function createHud(on: HudHandlers) {
   root.hidden = false;
   root.replaceChildren();
 
-  const where = h('div', { class: 'where' });
   const timerText = h('b', { class: 'timer-text' });
-  const timerPart = h('span', { class: 'timer-part' });
   const timerFill = h('div', { class: 'scene-timer-fill' });
-  const timer = h('div', { class: 'scene-timer' }, h('div', { class: 'timer-row' }, timerText, timerPart), h('div', { class: 'scene-timer-track' }, timerFill));
+  const timer = h('div', { class: 'scene-timer' }, timerText, h('div', { class: 'scene-timer-track' }, timerFill));
   const goalsHead = h('div', { class: 'goals-head' });
   const goalsList = h('div', { class: 'goal-list big' });
-  const later = h('div', { class: 'goals-later' });
-  const panel = h('div', { class: 'scene-panel panel' }, where, timer, goalsHead, goalsList, later);
+  const panel = h('div', { class: 'scene-panel panel' }, timer, goalsHead, goalsList);
   const queue = h('div', { class: 'queue' });
-  const leaveBtn = h('button', { class: 'leave', onclick: () => on.leave() }, tr('Leave ➜'));
-  root.append(h('div', { class: 'topleft-col' }, panel), queue, h('div', { class: 'topright' }, leaveBtn));
+  const leaveBtn = h('button', { class: 'leave leave-bottom', onclick: () => on.leave() }, tr('Leave ➜'));
+  const pausedBanner = h('button', { class: 'paused-banner', hidden: true, onclick: () => on.resume() }, tr('⏸ Paused, tap to continue'));
+  root.append(h('div', { class: 'topleft-col' }, panel), queue, leaveBtn, pausedBanner);
 
   let goalsKey = '';
   let lastDone = -1;
@@ -56,10 +56,9 @@ export function createHud(on: HudHandlers) {
   return {
     root,
     update(s: GameState, info: HudInfo) {
-      where.replaceChildren(h('b', null, info.scene), h('span', { class: 'pill' }, info.slot));
+      pausedBanner.hidden = !info.paused;
       const left = Math.max(0, Math.ceil(info.minutesLeft));
-      timerText.textContent = tr('⏳ {time} left here', { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` });
-      timerPart.textContent = tr('Part {n} of {total}', { n: info.part, total: info.parts });
+      timerText.textContent = `⏳ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
       timerFill.style.width = `${(100 * Math.max(0, info.minutesLeft)) / info.minutesTotal}%`;
       timer.classList.toggle('low', left <= 30);
       queue.replaceChildren(...info.queue.map((q, i) => h('button', { class: 'qchip', title: tr('{label} (tap to cancel)', { label: q.label }), onclick: () => on.cancel(i), style: `--p:${Math.round(q.progress * 100)}%` }, q.icon)));
@@ -70,7 +69,7 @@ export function createHud(on: HudHandlers) {
       const done = s.dailyGoals.filter((g) => g.done).length;
       const total = s.dailyGoals.length;
       const remaining = total - done;
-      goalsHead.textContent = remaining ? tr('🎯 {n} of {total} goals left today', { n: remaining, total }) : tr('🎉 All {total} goals done today!', { total });
+      goalsHead.textContent = remaining ? tr('🎯 {n} goals left', { n: remaining }) : tr('🎉 All goals done!');
       panel.classList.toggle('all-done', total > 0 && remaining === 0);
       if (lastDone >= 0 && done > lastDone) {
         panel.classList.remove('pulse');
@@ -78,11 +77,9 @@ export function createHud(on: HudHandlers) {
         panel.classList.add('pulse');
       }
       lastDone = done;
-      // Big buttons for goals you can do here; goals for later places are a one-line reminder.
+      // Big buttons only for goals you can do here.
       const here = s.dailyGoals.filter((g) => !g.done && (!g.scene || g.scene === info.sceneId || g.kind === 'social'));
-      const elsewhere = s.dailyGoals.filter((g) => !g.done && !here.includes(g));
       goalsList.replaceChildren(...here.map((g) => goalButton(g, on.goal)));
-      later.textContent = elsewhere.length ? tr('Later: {list}', { list: elsewhere.map((g) => `${g.icon} ${g.scene ? sceneLabel(g.scene) : ''}`.trim()).join(' · ') }) : '';
     },
     hide() {
       root.hidden = true;
