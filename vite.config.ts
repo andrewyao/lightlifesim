@@ -8,6 +8,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       // Registered from main.ts so a new deploy takes over (and reloads) on the next visit instead of the one after.
       injectRegister: false,
+      // Take over as soon as a new version installs. Without this, a page still running an older build
+      // (which never asks the new worker to activate) keeps getting the old cached game forever.
+      workbox: { skipWaiting: true, clientsClaim: true, cleanupOutdatedCaches: true },
       includeAssets: ['icon.svg'],
       manifest: {
         name: 'LifeSim: Choices',
