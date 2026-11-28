@@ -1,0 +1,430 @@
+import * as THREE from 'three';
+import { ACTIONS, canDo, type ActionDef } from './sim/actions';
+import { afterAction, applyOutcome, byId, rollRandom, type ActiveEvent } from './sim/events/engine';
+import type { Choice } from './sim/events/types';
+import { endDay, SCENE_MINUTES, SLOT_START, startDayReport, unlock } from './sim/life';
+import { rng } from './sim/rng';
+import { load, save } from './sim/save';
+import { mentorTip, socialOptions, doSocial, SOCIAL } from './sim/social';
+import { newGame, npcById } from './sim/state';
+import { applyActionSlice, payForAction, tickNeeds } from './sim/tick';
+import { NEEDS, type GameState, type Need, type Npc, type SceneId } from './sim/types';
+import { $, toast } from './ui/dom';
+import { clearOverlay, showEvent, showOutcome } from './ui/eventCard';
+import { createHud, type Hud } from './ui/hud';
+import { closeRadial, openRadial, type RadialOption } from './ui/radial';
+import { creatorScreen, endScreen, plannerScreen, summaryScreen, titleScreen } from './ui/screens';
+import { SCENES } from './world/scenes';
+import type { BuiltScene, SceneObject } from './world/scenes/types';
+import { Stage } from './world/stage';
+
+/** Game minutes per real second at 1× speed. */
+const MIN_PER_SEC = 2;
+
+type Job =
+  | { kind: 'object'; obj: SceneObject; action: ActionDef }
+  | { kind: 'social'; npc: Npc; social: string }
+  | { kind: 'walk'; point: THREE.Vector3 };
+
+interface Running {
+  job: Job;
+  phase: 'walking' | 'doing';
+  done: number;
+}
+
+export class Game {
+  private s!: GameState;
+  private stage: Stage;
+  private hud?: Hud;
+  private scene?: BuiltScene;
+  private present: Npc[] = [];
+  private speed = 1;
+  private queue: Job[] = [];
+  private running: Running | null = null;
+  private event: ActiveEvent | null = null;
+  private idleMinutes = 0;
+  private mode: 'menu' | 'scene' | 'modal' = 'menu';
+  private last = performance.now();
+  private t = 0;
+
+  constructor() {
+    this.stage = new Stage($('#viewport'), $('#bubbles'));
+    this.stage.onPick = (hit) => this.onPick(hit);
+    // a calm backdrop behind menus
+    this.stage.load(SCENES.park({ ownedItems: [], age: 14 }), demoPerson(), []);
+    this.stage.camera.goalOrbit();
+    addEventListener('keydown', (e) => {
+      if (this.mode !== 'scene') return;
+      if (e.key === ' ') this.setSpeed(this.speed ? 0 : 1);
+      if (e.key === '1' || e.key === '2' || e.key === '3') this.setSpeed(Number(e.key));
+    });
+    requestAnimationFrame(this.loop);
+    this.title();
+  }
+
+  private title() {
+    this.mode = 'menu';
+    this.hud?.hide();
+    const saved = load();
+    titleScreen(!!saved, () => this.create(), () => {
+      if (saved) this.begin(saved);
+    });
+  }
+
+  private create() {
+    creatorScreen((p) => this.begin(newGame(p)));
+  }
+
+  private begin(s: GameState) {
+    this.s = s;
+    this.hud = createHud(() => this.s, {
+      setSpeed: (n) => this.setSpeed(n),
+      leave: () => this.leaveScene(),
+      cancel: (i) => this.cancel(i),
+      toggleFreeWill: () => (this.s.freeWill = !this.s.freeWill),
+      changed: () => this.onShopChange(),
+      quit: () => {
+        save(this.s);
+        toast('Game saved', 'good');
+        this.title();
+      },
+    });
+    this.hud.init();
+    this.hud.hide();
+    if (s.plan.length && s.pickIndex < s.plan.length) this.enterScene();
+    else this.plan();
+  }
+
+  private plan() {
+    this.mode = 'modal';
+    this.hud?.hide();
+    startDayReport(this.s);
+    plannerScreen(this.s, () => {
+      clearOverlay();
+      this.enterScene();
+    });
+  }
+
+  private enterScene() {
+    const s = this.s;
+    const pick = s.plan[s.pickIndex];
+    s.clock = SLOT_START[pick.slot];
+    s.sceneMinutesLeft = SCENE_MINUTES;
+    s.sceneEventsFired = [];
+    this.queue = [];
+    this.running = null;
+    this.idleMinutes = 0;
+    const built = SCENES[pick.scene]({ ownedItems: s.ownedItems, age: s.player.age });
+    this.scene = built;
+    this.present = this.castFor(pick.scene, built, pick.withNpc);
+    this.stage.load(built, s.player, this.present);
+    this.stage.camera.resetView();
+    this.mode = 'scene';
+    this.hud!.show();
+    this.hud!.refreshBody();
+    toast(pick.label === built.title ? built.title : `${built.title} · ${pick.label}`, "neutral", 2200);
+    if (pick.withNpc) {
+      const n = npcById(s, pick.withNpc);
+      if (n) setTimeout(() => this.stage.bubble(n.id, `Hey ${s.player.name}! 👋`), 600);
+    }
+    if (s.queuedEvents.length) setTimeout(() => this.fireQueued(), 900);
+    if (s.flags.includes('hungover') && s.pickIndex === 0) toast('🤕 Hungover: everything is harder today', 'bad');
+  }
+
+  /** Who is at this scene: the friend you came with, then people whose vibe fits the place. */
+  private castFor(scene: SceneId, built: BuiltScene, withNpc?: string): Npc[] {
+    const s = this.s;
+    const slots = Math.min(built.npcSpots.length, scene === 'party' || scene === 'school' ? 6 : 4);
+    const out: Npc[] = [];
+    const w = npcById(s, withNpc);
+    if (w) out.push(w);
+    const pool = s.npcs.filter((n) => n !== w && (built.crowd.includes(n.vibe) || n.dating));
+    while (out.length < slots && pool.length) {
+      const i = Math.floor(rng(s) * pool.length);
+      const [n] = pool.splice(i, 1);
+      if (n.vibe === 'mentor' && scene !== 'school' && scene !== 'park' && scene !== 'gym') continue;
+      if (rng(s) < 0.75 || n.dating || n.friendship > 40) out.push(n);
+    }
+    return out;
+  }
+
+  private setSpeed(n: number) {
+    this.speed = n;
+  }
+
+  private onPick(hit: Parameters<Stage['onPick']>[0]) {
+    if (this.mode !== 'scene' || !this.scene) return;
+    const s = this.s;
+    if (hit.kind === 'ground') {
+      closeRadial();
+      this.enqueue({ kind: 'walk', point: hit.point }, true);
+      return;
+    }
+    if (hit.kind === 'self') {
+      openRadial(hit.x, hit.y, s.player.name, [
+        { icon: '🧭', label: 'Think it over', run: () => toast(mentorTip(s).replace(/[“”]/g, ''), 'neutral', 5200) },
+        { icon: '💧', label: 'Drink water', run: () => this.enqueueAction(ACTIONS.water) },
+        ...(s.impairment > 20 ? [{ icon: '🚕', label: 'Call a ride home', run: () => this.callRide() }] : []),
+      ]);
+      return;
+    }
+    if (hit.kind === 'object') {
+      const o = hit.obj;
+      const opts: RadialOption[] = o.actions.map((id) => ACTIONS[id]).filter(Boolean).map((a) => ({
+        icon: a.icon,
+        label: a.label,
+        badge: a.gate ? Object.entries(a.gate).map(([k, v]) => `${k === 'eq' ? 'EQ' : k.slice(0, 3)} ${v}`).join(' ') : undefined,
+        disabled: canDo(s, a) ? undefined : whyNot(s, a),
+        run: () => (a.id === 'callRide' ? this.callRide() : this.enqueue({ kind: 'object', obj: o, action: a })),
+      }));
+      openRadial(hit.x, hit.y, o.label, opts);
+      return;
+    }
+    const npc = npcById(s, hit.id);
+    if (!npc) return;
+    const opts = socialOptions(s, npc).map((a) => ({ icon: a.icon, label: a.label, badge: a.gateEq ? `EQ ${a.gateEq}` : undefined, run: () => this.enqueue({ kind: 'social', npc, social: a.id }) }));
+    const locked = SOCIAL.filter((a) => a.gateEq && s.player.attrs.eq < a.gateEq).map((a) => ({ icon: a.icon, label: a.label, disabled: `Needs EQ ${a.gateEq}`, run: () => {} }));
+    openRadial(hit.x, hit.y, `${npc.name} · ${npc.vibe}`, [...opts, ...locked]);
+  }
+
+  private callRide() {
+    const s = this.s;
+    if (s.money < 15) {
+      toast('Not enough money for a ride. Call family instead.', 'bad');
+      s.needs.social = Math.max(0, s.needs.social - 5);
+    } else s.money -= 15;
+    unlock(s, 'drunkDriving');
+    toast('🚕 You got home safe. Smart call.', 'good');
+    this.leaveScene();
+  }
+
+  private enqueue(job: Job, replace = false) {
+    if (replace) {
+      this.queue = [];
+      if (this.running) {
+        this.stage.stop('player');
+        this.running = null;
+      }
+    }
+    if (this.queue.length >= 5) return toast('Queue is full', 'neutral', 1200);
+    this.queue.push(job);
+    this.idleMinutes = 0;
+  }
+
+  private enqueueAction(a: ActionDef) {
+    const o = this.scene?.objects.find((x) => x.actions.includes(a.id));
+    if (o) this.enqueue({ kind: 'object', obj: o, action: a });
+    else this.enqueue({ kind: 'object', obj: { id: 'self', label: 'Self', actions: [], mesh: new THREE.Group(), footprint: { x: 0, z: 0, w: 0, d: 0 }, use: this.stage.playerPos().clone(), face: this.stage.playerPos().clone().add(new THREE.Vector3(0, 0, 1)) }, action: a });
+  }
+
+  private cancel(i: number) {
+    if (i === 0 && this.running) {
+      this.stage.stop('player');
+      this.running = null;
+      this.queue.shift();
+    } else this.queue.splice(i, 1);
+  }
+
+  private startNext() {
+    const job = this.queue[0];
+    if (!job) return;
+    this.running = { job, phase: 'walking', done: 0 };
+    const arrive = () => {
+      if (this.running?.job !== job) return;
+      if (job.kind === 'walk') return this.finish();
+      if (job.kind === 'object' && !payForAction(this.s, job.action)) {
+        toast('Not enough money', 'bad');
+        return this.finish(true);
+      }
+      this.running.phase = 'doing';
+      const pose = job.kind === 'object' && ['dance'].includes(job.action.id) ? 'dance' : job.kind === 'object' && ['nap', 'sitBench', 'watchTv', 'videoGames', 'mingle'].includes(job.action.id) ? 'idle' : job.kind === 'social' ? 'idle' : 'busy';
+      this.stage.setPose('player', pose);
+      if (job.kind === 'social') {
+        this.stage.faceTo(job.npc.id, this.stage.playerPos());
+        const opt = SOCIAL.find((x) => x.id === job.social)!;
+        this.stage.bubble('player', opt.icon, 1400);
+      }
+    };
+    if (job.kind === 'walk') this.stage.walk('player', job.point, undefined, arrive);
+    else if (job.kind === 'object') this.stage.walk('player', job.obj.use, job.obj.face, arrive);
+    else this.stage.approach('player', job.npc.id, arrive);
+  }
+
+  private finish(aborted = false) {
+    const r = this.running;
+    this.running = null;
+    this.queue.shift();
+    this.stage.setPose('player', 'idle');
+    if (!r || aborted) return;
+    const s = this.s;
+    if (r.job.kind === 'object') {
+      const a = r.job.action;
+      if (a.id === 'takeTest' || a.id === 'attendClass') s.gpa = Math.min(4, s.gpa + (s.player.attrs.intelligence - 45) / 600);
+      const ev = a.triggers ? afterAction(s, this.scene!.id, a.id, this.present) : null;
+      if (ev) this.openEvent(ev);
+    } else if (r.job.kind === 'social') {
+      const res = doSocial(s, r.job.npc, r.job.social);
+      this.stage.bubble(r.job.npc.id, res.good ? '😊' : '😕', 1600);
+      toast(res.text, res.good ? 'good' : 'bad', 2600);
+      if (res.lesson && s.report.lessons.includes(res.lesson)) toast(`📓 Lesson unlocked`, 'lesson', 2000);
+    }
+  }
+
+  private fireQueued() {
+    if (this.event || this.mode !== 'scene') return;
+    const id = this.s.queuedEvents.shift();
+    if (!id) return;
+    const ev = byId(this.s, id, this.present);
+    if (ev) this.openEvent(ev);
+  }
+
+  private openEvent(ev: ActiveEvent) {
+    this.event = ev;
+    closeRadial();
+    if (ev.ctx.actor && this.present.includes(ev.ctx.actor)) this.stage.approach(ev.ctx.actor.id, 'player');
+    if (!ev.choices.length) {
+      this.event = null;
+      return;
+    }
+    showEvent(ev, this.s.impairment, (c) => this.resolve(ev, c));
+  }
+
+  private resolve(ev: ActiveEvent, c: Choice) {
+    const o = c.resolve(ev.ctx);
+    const ap = applyOutcome(this.s, ev, o);
+    this.stage.restyle(this.s.player);
+    showOutcome(ap, () => {
+      clearOverlay();
+      this.event = null;
+      if (!this.s.alive) return this.gameOver();
+      if (o.leave) return this.leaveScene();
+      if (this.s.queuedEvents.length) this.fireQueued();
+    });
+  }
+
+  private leaveScene() {
+    if (this.mode !== 'scene' || this.event) return;
+    closeRadial();
+    const s = this.s;
+    s.pickIndex += 1;
+    save(s);
+    if (s.pickIndex < s.plan.length) return this.enterScene();
+    this.mode = 'modal';
+    this.hud!.hide();
+    const alive = endDay(s);
+    save(s);
+    if (!alive) return this.gameOver();
+    summaryScreen(s, () => this.plan());
+  }
+
+  private gameOver() {
+    this.mode = 'modal';
+    this.hud?.hide();
+    save(this.s);
+    endScreen(this.s, () => this.create());
+  }
+
+  private onShopChange() {
+    if (this.scene?.id === 'home') {
+      const built = SCENES.home({ ownedItems: this.s.ownedItems, age: this.s.player.age });
+      this.scene = built;
+      this.queue = [];
+      this.running = null;
+      this.stage.load(built, this.s.player, this.present);
+    }
+  }
+
+  /** Free will: when idle, satisfy the lowest need with the best object in the scene. */
+  private autonomy() {
+    const s = this.s;
+    if (!s.freeWill || !this.scene || this.queue.length) return;
+    const low = NEEDS.reduce<Need>((a, k) => (s.needs[k] < s.needs[a] ? k : a), 'energy');
+    if (s.needs[low] > 55) return;
+    let best: { o: SceneObject; a: ActionDef; v: number } | null = null;
+    for (const o of this.scene.objects)
+      for (const id of o.actions) {
+        const a = ACTIONS[id];
+        if (!a || !canDo(s, a) || a.impairment || a.money) continue;
+        const v = (a.needs?.[low] ?? 0) / a.minutes;
+        if (v > 0 && (!best || v > best.v)) best = { o, a, v };
+      }
+    if (best) {
+      this.enqueue({ kind: 'object', obj: best.o, action: best.a });
+      this.stage.bubble('player', `${best.a.icon}?`, 1200, 'think');
+    } else if (low === 'social' && this.present.length) {
+      this.enqueue({ kind: 'social', npc: this.present[Math.floor(rng(s) * this.present.length)], social: 'talk' });
+    }
+  }
+
+  private loop = (now: number) => {
+    const dt = Math.min(0.05, (now - this.last) / 1000);
+    this.last = now;
+    this.t += dt;
+    const active = this.mode === 'scene' && !this.event;
+    const scale = active ? this.speed : 0;
+    if (active && this.speed > 0) this.simulate(dt * MIN_PER_SEC * this.speed);
+    this.stage.impairment += ((this.s?.impairment ?? 0) / 100 - this.stage.impairment) * Math.min(1, dt * 2);
+    this.stage.frame(dt, this.t, this.mode === 'menu' ? 1 : scale);
+    if (this.mode === 'scene' && this.hud) this.hud.update(this.s, this.hudInfo());
+    requestAnimationFrame(this.loop);
+  };
+
+  private simulate(minutes: number) {
+    const s = this.s;
+    tickNeeds(s, minutes);
+    s.sceneMinutesLeft -= minutes;
+    if (!this.running && this.queue.length) this.startNext();
+    const r = this.running;
+    if (r && r.phase === 'doing') {
+      if (r.job.kind === 'object') {
+        const a = r.job.action;
+        const step = Math.min(minutes, a.minutes - r.done);
+        applyActionSlice(s, a, step / a.minutes);
+        r.done += step;
+        if (r.done >= a.minutes) this.finish();
+      } else if (r.job.kind === 'social') {
+        const total = SOCIAL.find((x) => x.id === (r.job as { social: string }).social)?.minutes ?? 10;
+        r.done += minutes;
+        if (r.done >= total) this.finish();
+      }
+    }
+    if (!this.running && !this.queue.length) {
+      this.idleMinutes += minutes;
+      if (this.idleMinutes > 12) {
+        this.idleMinutes = 0;
+        this.autonomy();
+      }
+    }
+    if (!this.event && this.scene) {
+      const ev = rollRandom(s, this.scene.id, this.present, minutes);
+      if (ev) this.openEvent(ev);
+    }
+    if (s.sceneMinutesLeft <= 0 && !this.event) {
+      toast('⏰ Time to move on', 'neutral', 1500);
+      this.leaveScene();
+    }
+  }
+
+  private hudInfo() {
+    const s = this.s;
+    const pick = s.plan[s.pickIndex];
+    const queue = this.queue.map((j, i) => {
+      const progress = i === 0 && this.running?.phase === 'doing' ? this.running.done / (j.kind === 'object' ? j.action.minutes : SOCIAL.find((x) => j.kind === 'social' && x.id === j.social)?.minutes ?? 10) : 0;
+      if (j.kind === 'object') return { icon: j.action.icon, label: j.action.label, progress };
+      if (j.kind === 'social') return { icon: SOCIAL.find((x) => x.id === j.social)?.icon ?? '💬', label: `${j.social} with ${j.npc.name}`, progress };
+      return { icon: '👣', label: 'Walk', progress };
+    });
+    return { scene: this.scene?.title ?? '', slot: pick?.slot ?? '', speed: this.speed, minutesLeft: Math.max(0, s.sceneMinutesLeft), queue };
+  }
+}
+
+function whyNot(s: GameState, a: ActionDef): string {
+  if (a.minAge !== undefined && s.player.age < a.minAge) return `Age ${a.minAge}+`;
+  if (a.money && s.money < -a.money) return 'Not enough money';
+  if (a.gate) return `Needs ${Object.entries(a.gate).map(([k, v]) => `${k === 'eq' ? 'EQ' : k} ${v}`).join(', ')}`;
+  return 'Unavailable';
+}
+
+function demoPerson() {
+  return { id: 'player', name: '', gender: 'female' as const, age: 14, attrs: { physical: 0, appearance: 0, intelligence: 0, eq: 0 }, look: { skin: '#e0ac82', hair: '#4a3020', hairStyle: 'long' as const, shirt: '#9b5de5', pants: '#264653', build: 1 } };
+}

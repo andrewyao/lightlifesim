@@ -1,0 +1,201 @@
+import * as THREE from 'three';
+import { assetScore, legacyScore, netWorth } from '../sim/attributes';
+import { LESSONS, LESSON_BY_ID } from '../sim/lessons';
+import { commitPlan, optionsFor, slotsToday, type PlanOption } from '../sim/planner';
+import { HAIRS, HAIR_STYLES, PANTS, SHIRTS, SKINS } from '../sim/state';
+import { ATTRS, type GameState, type Gender, type Look, type Slot } from '../sim/types';
+import { createAvatar } from '../world/avatar';
+import { ATTR_META } from './hud';
+import { $, h, money } from './dom';
+
+const overlay = () => $('#overlay');
+
+export function titleScreen(hasSave: boolean, onNew: () => void, onContinue: () => void) {
+  overlay().replaceChildren(
+    h('div', { class: 'scrim title-screen' },
+      h('div', { class: 'title-card' },
+        h('div', { class: 'logo' }, h('span', null, 'Life'), h('span', { class: 'accent' }, 'Sim')),
+        h('p', { class: 'tagline' }, 'Every day is a choice. Every choice shapes a life.'),
+        h('div', { class: 'title-btns' },
+          hasSave ? h('button', { class: 'btn primary big', onclick: onContinue }, '▶ Continue life') : '',
+          h('button', { class: `btn ${hasSave ? '' : 'primary'} big`, onclick: onNew }, '✨ Start a new life'),
+        ),
+        h('div', { class: 'how' },
+          h('div', null, '🗓️ Plan each day'),
+          h('div', null, '👆 Tap people & things'),
+          h('div', null, '📈 Grow 5 attributes'),
+          h('div', null, '📓 Learn life lessons'),
+        ),
+      ),
+    ),
+  );
+}
+
+const SLOT_LABEL: Record<Slot, string> = { morning: '🌅 Morning', afternoon: '☀️ Afternoon', evening: '🌇 Evening', night: '🌙 Night' };
+
+export function creatorScreen(onDone: (p: { name: string; gender: Gender; look: Look }) => void) {
+  let gender: Gender = 'female';
+  const look: Look = { skin: SKINS[1], hair: HAIRS[1], hairStyle: 'long', shirt: SHIRTS[4], pants: PANTS[0], build: 1 };
+  const canvasHost = h('div', { class: 'preview' });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const scene = new THREE.Scene();
+  const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
+  cam.position.set(0, 1.5, 5.2);
+  cam.lookAt(0, 1.05, 0);
+  scene.add(new THREE.HemisphereLight('#ffffff', '#6a5acd', 1.4));
+  const key = new THREE.DirectionalLight('#fff1dc', 2.2);
+  key.position.set(2, 4, 3);
+  scene.add(key);
+  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1, 0.15, 40), new THREE.MeshStandardMaterial({ color: '#3a4378', roughness: 0.5 }));
+  pedestal.position.y = -0.075;
+  scene.add(pedestal);
+  const avatar = createAvatar(look, gender);
+  scene.add(avatar.root);
+  canvasHost.append(renderer.domElement);
+  let alive = true;
+  const t0 = performance.now();
+  const loop = () => {
+    if (!alive) return;
+    const t = (performance.now() - t0) / 1000;
+    const w = canvasHost.clientWidth || 300;
+    const hgt = canvasHost.clientHeight || 300;
+    renderer.setSize(w, hgt, false);
+    cam.aspect = w / hgt;
+    cam.updateProjectionMatrix();
+    avatar.root.rotation.y = Math.sin(t * 0.6) * 0.6;
+    avatar.update(0.016, t, Math.floor(t / 4) % 3 === 2 ? 'dance' : 'idle');
+    renderer.render(scene, cam);
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+
+  const refresh = () => avatar.setLook(look, gender);
+  const swatches = (colors: string[], key: 'skin' | 'hair' | 'shirt' | 'pants') =>
+    h('div', { class: 'swatches' }, ...colors.map((c) => {
+      const b = h('button', { class: `swatch ${look[key] === c ? 'on' : ''}`, style: `background:${c}`, onclick: () => { look[key] = c; refresh(); b.parentElement!.querySelectorAll('.swatch').forEach((x) => x.classList.remove('on')); b.classList.add('on'); } });
+      return b;
+    }));
+  const name = h('input', { class: 'name', value: 'Alex', maxlength: 14, placeholder: 'Your name' });
+  const seg = <T extends string>(vals: T[], cur: () => T, set: (v: T) => void, label: (v: T) => string) => {
+    const wrap = h('div', { class: 'seg' });
+    const draw = () => wrap.replaceChildren(...vals.map((v) => h('button', { class: cur() === v ? 'on' : '', onclick: () => { set(v); refresh(); draw(); } }, label(v))));
+    draw();
+    return wrap;
+  };
+
+  overlay().replaceChildren(
+    h('div', { class: 'scrim creator' },
+      h('div', { class: 'creator-card card' },
+        h('h2', null, 'Create your teen'),
+        h('p', { class: 'muted' }, 'You start at 14, in your first year of high school.'),
+        h('div', { class: 'creator-body' },
+          canvasHost,
+          h('div', { class: 'creator-form' },
+            h('label', null, 'Name', name),
+            h('label', null, 'Gender', seg<Gender>(['female', 'male'], () => gender, (v) => (gender = v), (v) => (v === 'female' ? '♀ Female' : '♂ Male'))),
+            h('label', null, 'Skin', swatches(SKINS, 'skin')),
+            h('label', null, 'Hair', swatches(HAIRS, 'hair')),
+            h('label', null, 'Style', seg(HAIR_STYLES, () => look.hairStyle, (v) => (look.hairStyle = v), (v) => v)),
+            h('label', null, 'Top', swatches(SHIRTS, 'shirt')),
+            h('label', null, 'Bottoms', swatches(PANTS, 'pants')),
+            h('label', null, 'Build', seg(['0.9', '1', '1.12'], () => String(look.build), (v) => (look.build = Number(v)), (v) => ({ '0.9': 'Slim', '1': 'Average', '1.12': 'Broad' })[v] ?? v)),
+          ),
+        ),
+        h('button', { class: 'btn primary big', onclick: () => { alive = false; renderer.dispose(); onDone({ name: (name.value || 'Alex').trim(), gender, look: { ...look } }); } }, 'Begin life →'),
+      ),
+    ),
+  );
+}
+
+export function plannerScreen(s: GameState, onDone: () => void) {
+  const slots = slotsToday(s);
+  const chosen = new Map<Slot, PlanOption>();
+  const cols = h('div', { class: 'plan-cols' });
+  const go = h('button', { class: 'btn primary big', disabled: true, onclick: () => { commitPlan(s, slots.map((sl) => chosen.get(sl)!)); onDone(); } }, 'Start the day →');
+  const weekday = slots.length === 3;
+
+  const draw = () => {
+    cols.replaceChildren(...slots.map((slot) => {
+      const opts = optionsFor(s, slot);
+      if (!chosen.has(slot)) {
+        const req = opts.find((o) => o.required);
+        if (req || opts.length === 1) chosen.set(slot, req ?? opts[0]);
+      }
+      return h('div', { class: 'plan-col' },
+        h('h3', null, SLOT_LABEL[slot]),
+        ...opts.map((o) => {
+          const on = chosen.get(slot) === o || (chosen.get(slot)?.label === o.label && chosen.get(slot)?.scene === o.scene);
+          return h('button', { class: `plan-card ${on ? 'on' : ''} risk${o.risk}`, onclick: () => { chosen.set(slot, o); draw(); } },
+            h('div', { class: 'pc-top' }, h('span', { class: 'pc-icon' }, o.icon), h('b', null, o.label)),
+            h('small', null, o.desc),
+            h('div', { class: 'pc-tags' }, ...o.gains.map((g) => h('span', { class: 'tag' }, g)), o.risk >= 2 ? h('span', { class: 'tag bad' }, o.risk === 3 ? '⚠️ High risk' : '⚠️ Risky') : ''),
+          );
+        }),
+      );
+    }));
+    go.disabled = slots.some((sl) => !chosen.has(sl));
+  };
+  draw();
+
+  overlay().replaceChildren(
+    h('div', { class: 'scrim planner' },
+      h('div', { class: 'card plan-card-wrap' },
+        h('div', { class: 'plan-head' },
+          h('h2', null, `Day ${s.day} · ${weekday ? 'School day' : 'Weekend'}`),
+          h('span', { class: 'muted' }, `Age ${Math.floor(s.player.age)} · ${money(s.money)} · Pick one plan for each part of the day`),
+        ),
+        cols,
+        go,
+      ),
+    ),
+  );
+}
+
+export function summaryScreen(s: GameState, onDone: () => void) {
+  const before = s.report.attrsBefore;
+  const rows = ATTRS.map((k) => {
+    const d = s.player.attrs[k] - before[k];
+    return h('div', { class: 'sum-row' }, h('span', null, `${ATTR_META[k].icon} ${ATTR_META[k].label}`), h('b', null, s.player.attrs[k].toFixed(1)), h('span', { class: d >= 0 ? 'pos' : 'neg' }, `${d >= 0 ? '+' : ''}${d.toFixed(1)}`));
+  });
+  const dm = netWorth(s) - s.report.moneyBefore;
+  rows.push(h('div', { class: 'sum-row' }, h('span', null, '💰 Net worth'), h('b', null, money(netWorth(s))), h('span', { class: dm >= 0 ? 'pos' : 'neg' }, `${dm >= 0 ? '+' : ''}${money(dm)}`)));
+  overlay().replaceChildren(
+    h('div', { class: 'scrim' },
+      h('div', { class: 'card summary' },
+        h('div', { class: 'card-icon' }, '🌙'),
+        h('h2', null, `End of day ${s.day - 1}`),
+        h('div', { class: 'sum-grid' }, ...rows),
+        s.report.lines.length ? h('ul', { class: 'log' }, ...s.report.lines.slice(-6).map((l) => h('li', null, l))) : '',
+        ...s.report.lessons.map((id) => LESSON_BY_ID[id]).filter(Boolean).map((l) => h('div', { class: 'lesson-pop new' }, h('div', { class: 'lp-head' }, '📓 Lesson learned'), h('b', null, `${l.icon} ${l.title}`))),
+        h('button', { class: 'btn primary big', onclick: onDone }, 'Next day →'),
+      ),
+    ),
+  );
+}
+
+export function endScreen(s: GameState, onRestart: () => void) {
+  const a = s.player.attrs;
+  const friends = s.npcs.filter((n) => n.friendship >= 30);
+  const score = legacyScore(s);
+  overlay().replaceChildren(
+    h('div', { class: 'scrim' },
+      h('div', { class: 'card end' },
+        h('div', { class: 'card-icon' }, '🕊️'),
+        h('h2', null, `${s.player.name}, ${Math.floor(s.player.age)}`),
+        h('p', { class: 'muted' }, `Passed away from ${s.causeOfDeath ?? 'unknown causes'}.`),
+        h('div', { class: 'legacy' }, h('small', null, 'Legacy score'), h('b', null, String(score))),
+        h('div', { class: 'sum-grid' },
+          ...(['physical', 'appearance', 'intelligence', 'eq'] as const).map((k) => h('div', { class: 'sum-row' }, h('span', null, `${ATTR_META[k].icon} ${ATTR_META[k].label}`), h('b', null, a[k].toFixed(0)))),
+          h('div', { class: 'sum-row' }, h('span', null, '💰 Net worth'), h('b', null, `${money(netWorth(s))} (${Math.round(assetScore(s))})`)),
+          h('div', { class: 'sum-row' }, h('span', null, '👥 Friends'), h('b', null, String(friends.length))),
+          h('div', { class: 'sum-row' }, h('span', null, '📓 Lessons'), h('b', null, `${s.lessons.length}/${LESSONS.length}`)),
+        ),
+        h('h4', null, 'Your life'),
+        h('ul', { class: 'log tall' }, ...s.log.map((e) => h('li', { class: e.tone }, h('b', null, `Age ${Math.floor(e.age)}`), ' ', e.text))),
+        h('button', { class: 'btn primary big', onclick: onRestart }, 'Live another life'),
+      ),
+    ),
+  );
+}
