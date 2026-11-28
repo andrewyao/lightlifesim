@@ -4,6 +4,7 @@ import { assetScore, health, lifespan, mood, netWorth } from '../sim/attributes'
 import { ACCOUNTS, BIG_BUYS, bigBuy, buyItem, invest, payDebt, withdraw, type Account } from '../sim/finance';
 import { LESSONS } from '../sim/lessons';
 import { educationLabel, vibeLabel } from '../i18n/labels';
+import { languageChip } from './language';
 import { LIFE_GOALS, nextLifeGoals } from '../sim/goals';
 import { JOBS } from '../sim/life';
 import { NEEDS, type GameState, type Need } from '../sim/types';
@@ -23,6 +24,7 @@ export interface HudHandlers {
   changed(): void;
   goal(id: string): void;
   quit(): void;
+  save(): void;
   help(): void;
   findMe(): void;
 }
@@ -70,7 +72,7 @@ export function createHud(s0: () => GameState, on: HudHandlers) {
   root.append(
     h('div', { class: 'topleft-col' }, h('div', { class: 'topleft panel' }, where, clock), goalsBox),
     queue,
-    h('div', { class: 'topright' }, h('div', { class: 'panel row' }, cash, helpBtn, menuBtn), h('div', { class: 'panel row speeds' }, ...speedBtns), h('div', { class: 'row' }, freeWill, leaveBtn)),
+    h('div', { class: 'topright' }, h('div', { class: 'panel row' }, cash, languageChip(on.save), helpBtn, menuBtn), h('div', { class: 'panel row speeds' }, ...speedBtns), h('div', { class: 'row' }, freeWill, leaveBtn)),
   );
 
   const face = h('button', { class: 'face', title: tr("Find me"), onclick: () => on.findMe() });

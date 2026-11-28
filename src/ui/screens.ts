@@ -6,6 +6,7 @@ import { commitPlan, optionsFor, slotsToday, type PlanOption } from '../sim/plan
 import { EYES, HAIRS, HAIR_STYLES, PANTS, SHIRTS, SKINS } from '../sim/state';
 import { ATTRS, type GameState, type Gender, type Look, type Slot } from '../sim/types';
 import { hairStyleLabel } from '../i18n/labels';
+import { languageSegment } from './language';
 import { createAvatar } from '../world/avatar';
 import { ATTR_META } from './hud';
 import { $, h, money } from './dom';
@@ -22,6 +23,7 @@ export function titleScreen(hasSave: boolean, onNew: () => void, onContinue: () 
           hasSave ? h('button', { class: 'btn primary big', onclick: onContinue }, tr("▶ Continue life")) : '',
           h('button', { class: `btn ${hasSave ? '' : 'primary'} big`, onclick: onNew }, tr("✨ Start a new life")),
         ),
+        languageSegment(),
         h('div', { class: 'how' },
           h('div', null, tr("🗓️ Plan each day")),
           h('div', null, tr("👆 Tap people & things")),

@@ -102,6 +102,7 @@ export class Game {
       toggleFreeWill: () => (this.s.freeWill = !this.s.freeWill),
       changed: () => this.onShopChange(),
       goal: (id) => this.doGoal(id),
+      save: () => save(this.s),
       help: () => showControlsHint(this.stage.mobile, true),
       findMe: () => this.stage.camera.focus(this.stage.playerPos()),
       quit: () => {
