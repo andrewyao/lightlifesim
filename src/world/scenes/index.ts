@@ -1,4 +1,5 @@
 import type { SceneId } from '../../sim/types';
+import { buildChurch } from './church';
 import { buildGym } from './gym';
 import { buildHome } from './home';
 import { buildLibrary } from './library';
@@ -20,4 +21,5 @@ export const SCENES: Record<SceneId, SceneBuilder> = {
   work: buildWork,
   party: buildParty,
   pub: buildPub,
+  church: buildChurch,
 };

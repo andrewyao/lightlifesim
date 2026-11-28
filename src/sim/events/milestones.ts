@@ -3,7 +3,7 @@ import { bestJob, log } from '../life';
 import type { SceneId } from '../types';
 import type { GameEvent } from './types';
 
-const EVERYWHERE: SceneId[] = ['home', 'school', 'library', 'gym', 'park', 'mall', 'work', 'party', 'pub'];
+const EVERYWHERE: SceneId[] = ['home', 'school', 'library', 'gym', 'park', 'mall', 'work', 'party', 'pub', 'church'];
 
 export const MILESTONES: GameEvent[] = [
   {

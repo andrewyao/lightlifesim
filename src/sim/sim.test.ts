@@ -246,7 +246,7 @@ describe('suggested plan', () => {
     const picks = suggestPicks(s, ['morning', 'afternoon', 'evening']);
     expect(picks.get('morning')?.scene).toBe('school');
     expect(picks.get('afternoon')?.scene).toBe('library');
-    expect(picks.get('evening')?.scene).not.toBe('library');
+    expect(picks.has('evening')).toBe(false);
     for (const p of picks.values()) expect(p.risk).toBeLessThan(2);
   });
 
@@ -257,6 +257,7 @@ describe('suggested plan', () => {
     s.player.attrs = { physical: 10, appearance: 60, intelligence: 60, eq: 60 };
     const picks = suggestPicks(s, ['morning', 'afternoon', 'evening', 'night']);
     expect([...picks.values()].some((p) => p.scene === 'gym')).toBe(true);
+    expect(picks.has('evening')).toBe(false);
     expect([...picks.values()].every((p) => p.scene !== 'party' && p.scene !== 'pub')).toBe(true);
   });
 });

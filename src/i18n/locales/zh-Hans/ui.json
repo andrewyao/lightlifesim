@@ -40,7 +40,6 @@
  "Invested half your cash": "已拿一半现金去投资",
  "Invested {amount}": "已投资 {amount}",
  "Language": "语言",
- "Leave ➜": "离开 ➜",
  "Legacy score": "传承分数",
  "Lessons learned: {length} / {length2}": "已领悟的人生课题：{length} / {length2}",
  "Life": "人生",
@@ -95,7 +94,6 @@
  "{icon} {label} delivered home!": "{icon} {label} 已送货到家！",
  "{label} (tap to cancel)": "{label}（点一下取消）",
  "{social} with {name}": "和 {name} {social}",
- "⏰ 30 minutes left here": "⏰ 这里还剩 30 分钟",
  "⏰ Time to move on": "⏰ 该走了",
  "⏳ Life expectancy ~{round}": "⏳ 预期寿命 ~{round} 岁",
  "▶ Continue life": "▶ 继续人生",
@@ -192,9 +190,13 @@
  "Leave to go to the next part of your day. Your stats, money and journal are under 📊 My life when you plan each day. Have a great first day!": "点离开就会前往下一段行程。每天规划时，可以在“📊 我的人生”查看属性、金钱和日志。祝你第一天顺利！",
  "Tap a goal and your character goes to do it. The count shows how many are left today. ⭐ marks the things that help.": "点一个目标，角色就会去完成它。上面的数字显示今天还剩几个目标。⭐ 标出能帮你完成目标的东西。",
  "📊 My life": "📊 我的人生",
- "⏸ Paused, tap to continue": "⏸ 已暂停，点一下继续",
- "🎯 {n} goals left": "🎯 还剩 {n} 个目标",
- "🎉 All goals done!": "🎉 目标全部完成！",
  "Dating": "恋爱中",
- "Not a friend yet": "还不是朋友"
+ "Not a friend yet": "还不是朋友",
+ "Goals: {done}/{total} completed": "目标：已完成 {done}/{total}",
+ "Leave": "离开",
+ "Pause": "暂停",
+ "Play": "继续",
+ "{time} left": "剩 {time}",
+ "Choose your evening first": "先选好今晚要做什么",
+ "Your call tonight": "今晚由你决定"
 }

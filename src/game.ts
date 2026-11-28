@@ -106,7 +106,7 @@ export class Game {
       leave: () => this.leaveScene(),
       cancel: (i) => this.cancel(i),
       goal: (id) => this.doGoal(id),
-      resume: () => this.setSpeed(1),
+      togglePause: () => this.setSpeed(this.speed ? 0 : 1),
     });
     this.hud.hide();
     this.relabelPlan();
@@ -208,7 +208,7 @@ export class Game {
     while (out.length < slots && pool.length) {
       const i = Math.floor(rng(s) * pool.length);
       const [n] = pool.splice(i, 1);
-      if (n.vibe === 'mentor' && scene !== 'school' && scene !== 'park' && scene !== 'gym') continue;
+      if (n.vibe === 'mentor' && scene !== 'school' && scene !== 'park' && scene !== 'gym' && scene !== 'church') continue;
       if (rng(s) < 0.75 || n.dating || n.friendship > 40) out.push(n);
     }
     return out;
@@ -541,9 +541,7 @@ export class Game {
     const walking = steering || this.running?.phase === 'walking';
     const minutes = walking ? 0 : realMinutes;
     tickNeeds(s, minutes);
-    const before = s.sceneMinutesLeft;
     s.sceneMinutesLeft -= minutes;
-    if (before > 30 && s.sceneMinutesLeft <= 30) toast(tr("⏰ 30 minutes left here"), 'neutral', 2200);
     if (!steering && !this.running && this.queue.length) this.startNext();
     const r = this.running;
     if (r && r.phase === 'doing') {

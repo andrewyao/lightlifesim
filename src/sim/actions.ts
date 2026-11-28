@@ -67,6 +67,12 @@ export const ACTIONS: Record<string, ActionDef> = Object.fromEntries(
     A({ id: 'gameDarts', label: tr("Play darts"), icon: '🎯', minutes: 20, needs: { fun: 18, social: 8 }, attrs: { eq: 0.2 }, triggers: true }),
     A({ id: 'leaveDrink', label: tr("Set your drink down & dance"), icon: '🍸', minutes: 15, needs: { fun: 18 }, triggers: true, minAge: 13 }),
     A({ id: 'callRide', label: tr("Call a safe ride home"), icon: '🚕', minutes: 10, money: -15, needs: { energy: 2 } }),
+    A({ id: 'reflect', label: tr('Quiet reflection'), icon: '🕯️', minutes: 20, needs: { energy: 6, fun: 5 }, attrs: { eq: 0.6 }, triggers: true }),
+    A({ id: 'sing', label: tr('Sing with the choir'), icon: '🎶', minutes: 30, needs: { fun: 15, social: 10 }, attrs: { eq: 0.5 } }),
+    A({ id: 'serveMeals', label: tr('Serve community meals'), icon: '🍲', minutes: 35, needs: { energy: -10, social: 15 }, attrs: { eq: 1.6 }, triggers: true }),
+    A({ id: 'donate', label: tr('Donate $20 to the food drive'), icon: '🥫', minutes: 10, money: -20, attrs: { eq: 0.8 }, triggers: true }),
+    A({ id: 'mentorKids', label: tr('Help with the kids’ program'), icon: '🧸', minutes: 30, needs: { energy: -8, fun: 8 }, attrs: { eq: 1, intelligence: 0.4 }, triggers: true }),
+    A({ id: 'visitElders', label: tr('Visit with the seniors'), icon: '👵', minutes: 25, needs: { social: 12 }, attrs: { eq: 1 }, triggers: true }),
     A({ id: 'water', label: tr("Drink water"), icon: '💧', minutes: 10, impairment: -8, needs: { hunger: 2 } }),
   ].map((a) => [a.id, a]),
 );

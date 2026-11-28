@@ -7,7 +7,7 @@ import { EVENT_BY_ID, EVENTS } from './index';
 import { TEEN_EVENTS } from './teen';
 import type { EventCtx, Outcome } from './types';
 
-const SCENES: SceneId[] = ['home', 'school', 'library', 'gym', 'park', 'mall', 'work', 'party', 'pub'];
+const SCENES: SceneId[] = ['home', 'school', 'library', 'gym', 'park', 'mall', 'work', 'party', 'pub', 'church'];
 
 const look = { skin: '#fff', hair: '#000', hairStyle: 'short' as const, shirt: '#f00', pants: '#00f', build: 1 };
 

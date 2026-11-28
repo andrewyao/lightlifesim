@@ -39,6 +39,10 @@ const BY_SCENE: Record<SceneId, GoalTemplate[]> = {
   party: [
     { text: msg("Have fun and stay in control"), icon: '🧠', kind: 'sober', target: 1, reward: { eq: 1.5 } },
   ],
+  church: [
+    { text: msg('Serve a community meal'), icon: '🍲', actions: ['serveMeals'], kind: 'action', target: 1, reward: { eq: 1.5 } },
+    { text: msg('Spend time with the seniors'), icon: '👵', actions: ['visitElders'], kind: 'action', target: 1, reward: { eq: 1 } },
+  ],
   pub: [{ text: msg("Stay in control tonight"), icon: '🧠', kind: 'sober', target: 1, reward: { eq: 1.5 } }],
   home: [
     { text: msg("Do homework or read"), icon: '📚', actions: ['homework', 'read', 'onlineCourse'], kind: 'action', target: 1, reward: { intelligence: 1 } },
