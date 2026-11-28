@@ -1,9 +1,10 @@
+import { tr } from '../i18n';
 import type { ActiveEvent, Applied } from '../sim/events/engine';
 import type { Choice } from '../sim/events/types';
 import { LESSON_BY_ID } from '../sim/lessons';
 import { $, h } from './dom';
 
-const ATTR_SHORT: Record<string, string> = { physical: 'Phys', appearance: 'App', intelligence: 'Int', eq: 'EQ' };
+const ATTR_SHORT: Record<string, string> = { physical: tr('Phys'), appearance: tr('App'), intelligence: tr('Int'), eq: tr('EQ') };
 
 /**
  * Show an event card. When impaired, the card fights you: blurry text, drifting/swapping buttons,
@@ -62,7 +63,7 @@ export function showEvent(ev: ActiveEvent, impairment: number, onChoose: (c: Cho
     h('div', { class: 'card-icon' }, ev.event.icon),
     h('h2', null, ev.event.title),
     h('p', { class: 'event-text' }, ctxText),
-    imp > 0.3 ? h('p', { class: 'warn' }, '🌀 Everything is blurry. It’s hard to think straight…') : '',
+    imp > 0.3 ? h('p', { class: 'warn' }, tr("🌀 Everything is blurry. It’s hard to think straight…")) : '',
     timerEl,
     choicesEl,
   );
@@ -76,18 +77,13 @@ export function showOutcome(ap: Applied, onDone: () => void) {
   const overlay = $('#overlay');
   const card = h('div', { class: `card outcome ${o.tone ?? 'neutral'}` },
     h('p', { class: 'event-text' }, o.text),
-    ap.deltas.length ? h('div', { class: 'deltas' }, ...ap.deltas.map((d) => h('span', { class: `delta ${isBad(d) ? 'neg' : 'pos'}` }, d))) : '',
-    lesson ? h('div', { class: `lesson-pop ${isNew ? 'new' : ''}` }, h('div', { class: 'lp-head' }, isNew ? '📓 New lesson unlocked' : '📓 Remember'), h('b', null, `${lesson.icon} ${lesson.title}`), h('p', null, lesson.text)) : '',
-    h('button', { class: 'btn primary big', onclick: () => onDone() }, 'Continue'),
+    ap.deltas.length ? h('div', { class: 'deltas' }, ...ap.deltas.map((d) => h('span', { class: `delta ${d.bad ? 'neg' : 'pos'}` }, d.text))) : '',
+    lesson ? h('div', { class: `lesson-pop ${isNew ? 'new' : ''}` }, h('div', { class: 'lp-head' }, isNew ? tr("📓 New lesson unlocked") : tr("📓 Remember")), h('b', null, `${lesson.icon} ${lesson.title}`), h('p', null, lesson.text)) : '',
+    h('button', { class: 'btn primary big', onclick: () => onDone() }, tr("Continue")),
   );
   overlay.replaceChildren(h('div', { class: 'scrim' }, card));
 }
 
 export function clearOverlay() {
   $('#overlay').replaceChildren();
-}
-
-function isBad(delta: string) {
-  if (delta.startsWith('Impairment')) return delta.includes('+');
-  return delta.includes('-') || delta.includes('💔');
 }

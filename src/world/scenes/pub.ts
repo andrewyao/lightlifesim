@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import * as THREE from 'three';
 import { backWalls, box, cyl, floor, group, obj, plant, rug, sphere } from '../kit';
 import type { SceneBuilder, SceneObject } from './types';
@@ -73,23 +74,23 @@ export const buildPub: SceneBuilder = () => {
     const sx = -2.4 + i * 1.2;
     bar.add(cyl(0.05, 0.08, 0.72, '#222', sx, 0, 0.9, 8), cyl(0.22, 0.22, 0.08, '#b23a48', sx, 0.72, 0.9, 14));
   }
-  objects.push(obj('bar', 'Bar', ['drink', 'soda', 'water', 'leaveDrink'], bar, -1, -5.0, 6.0, 1.0, [-0.6, -3.6]));
+  objects.push(obj('bar', tr("Bar"), ['drink', 'soda', 'water', 'leaveDrink'], bar, -1, -5.0, 6.0, 1.0, [-0.6, -3.6]));
 
   const b1 = booth('#9b2226');
   b1.rotation.y = Math.PI / 2;
-  objects.push(obj('booth1', 'Booth', ['mingle', 'eat'], b1, -7.0, -1.2, 1.8, 2.6, [-5.5, -1.2]));
+  objects.push(obj('booth1', tr("Booth"), ['mingle', 'eat'], b1, -7.0, -1.2, 1.8, 2.6, [-5.5, -1.2]));
   const b2 = booth('#005f73');
   b2.rotation.y = Math.PI / 2;
-  objects.push(obj('booth2', 'Booth', ['mingle', 'eat'], b2, -7.0, 2.4, 1.8, 2.6, [-5.5, 2.4]));
+  objects.push(obj('booth2', tr("Booth"), ['mingle', 'eat'], b2, -7.0, 2.4, 1.8, 2.6, [-5.5, 2.4]));
 
   const dart = group(cyl(0.38, 0.38, 0.06, '#1b1b1b', 0, 0, 0, 24), cyl(0.28, 0.28, 0.07, '#e63946', 0, 0, 0, 20), cyl(0.16, 0.16, 0.08, '#2a9d8f', 0, 0, 0, 16), cyl(0.05, 0.05, 0.09, '#f2c14e', 0, 0, 0, 10));
   dart.rotation.x = Math.PI / 2;
   dart.position.y = 1.7;
   const dartObj = group(dart, box(1.2, 1.4, 0.06, '#3b2414', 0, 1.0, -0.05));
-  objects.push(obj('darts', 'Dartboard', ['gameDarts'], dartObj, 6.4, -7.8, 1.2, 0.3, [6.4, -4.8]));
+  objects.push(obj('darts', tr("Dartboard"), ['gameDarts'], dartObj, 6.4, -7.8, 1.2, 0.3, [6.4, -4.8]));
 
   const restroom = group(box(1.2, 2.3, 0.12, '#a47148'), box(0.4, 0.4, 0.05, '#e9f5db', 0, 1.7, 0.07), sphere(0.06, '#c9a227', 0.45, 1.05, 0.1));
-  objects.push(obj('restroom', 'Restroom', ['restroom'], restroom, 3.8, -7.9, 1.2, 0.2, [3.8, -7.0]));
+  objects.push(obj('restroom', tr("Restroom"), ['restroom'], restroom, 3.8, -7.9, 1.2, 0.2, [3.8, -7.0]));
 
   const phone = group(
     box(0.5, 0.8, 0.3, '#1d3557', 0, 1.0, 0),
@@ -98,7 +99,7 @@ export const buildPub: SceneBuilder = () => {
     box(0.6, 0.25, 0.05, '#f2c14e', 0, 1.95, 0.05),
   );
   phone.rotation.y = Math.PI / 2;
-  objects.push(obj('payphone', 'Payphone (Call a Taxi)', ['callRide'], phone, -7.8, 6.2, 0.4, 0.6, [-7.0, 6.2]));
+  objects.push(obj('payphone', tr("Payphone (Call a Taxi)"), ['callRide'], phone, -7.8, 6.2, 0.4, 0.6, [-7.0, 6.2]));
 
   const stage = group(
     box(3.0, 0.25, 2.0, '#2b2d42'),
@@ -113,7 +114,7 @@ export const buildPub: SceneBuilder = () => {
   stageGlow.mesh.position.set(0, 2.4, -0.95);
   stage.add(stageGlow.mesh);
   flicker.push({ m: stageGlow.m, base: 1.2, seed: 5 });
-  objects.push(obj('stage', 'Open Mic Stage', ['mingle'], stage, 5.2, 4.2, 3.0, 2.0, [5.2, 5.8]));
+  objects.push(obj('stage', tr("Open Mic Stage"), ['mingle'], stage, 5.2, 4.2, 3.0, 2.0, [5.2, 5.8]));
   const stageLight = new THREE.PointLight('#ff7ac6', 4, 6, 1.6);
   stageLight.position.set(5.2, 2.6, 4.4);
   root.add(stageLight);
@@ -130,7 +131,7 @@ export const buildPub: SceneBuilder = () => {
 
   return {
     id: 'pub',
-    title: 'Pub',
+    title: tr("Pub"),
     root,
     objects,
     half,

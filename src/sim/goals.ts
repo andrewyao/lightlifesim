@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 import { applyAttrs, assetScore, netWorth } from './attributes';
 import { log, unlock } from './life';
 import type { Attr, Attributes, DailyGoal, GameState, SceneId } from './types';
@@ -15,37 +16,37 @@ interface GoalTemplate {
 /** One goal per planned scene, so the day's plan tells you what to aim for in each place. */
 const BY_SCENE: Record<SceneId, GoalTemplate[]> = {
   school: [
-    { text: 'Pay attention in 2 classes', icon: '✏️', actions: ['attendClass'], kind: 'action', target: 2, reward: { intelligence: 1 } },
-    { text: 'Ask the teacher a question', icon: '🙋', actions: ['askQuestion'], kind: 'action', target: 1, reward: { eq: 0.5, intelligence: 0.5 } },
+    { text: tr("Pay attention in 2 classes"), icon: '✏️', actions: ['attendClass'], kind: 'action', target: 2, reward: { intelligence: 1 } },
+    { text: tr("Ask the teacher a question"), icon: '🙋', actions: ['askQuestion'], kind: 'action', target: 1, reward: { eq: 0.5, intelligence: 0.5 } },
   ],
   library: [
-    { text: 'Study at the library', icon: '🤓', actions: ['study', 'studyGroup'], kind: 'action', target: 1, reward: { intelligence: 1 } },
-    { text: 'Read about investing', icon: '📈', actions: ['researchMoney'], kind: 'action', target: 1, reward: { intelligence: 0.5 } },
+    { text: tr("Study at the library"), icon: '🤓', actions: ['study', 'studyGroup'], kind: 'action', target: 1, reward: { intelligence: 1 } },
+    { text: tr("Read about investing"), icon: '📈', actions: ['researchMoney'], kind: 'action', target: 1, reward: { intelligence: 0.5 } },
   ],
-  gym: [{ text: 'Do 2 workouts', icon: '🏋️', actions: ['workout', 'treadmill', 'basketball', 'yoga'], kind: 'action', target: 2, reward: { physical: 1 } }],
+  gym: [{ text: tr("Do 2 workouts"), icon: '🏋️', actions: ['workout', 'treadmill', 'basketball', 'yoga'], kind: 'action', target: 2, reward: { physical: 1 } }],
   park: [
-    { text: 'Go for a jog', icon: '👟', actions: ['jog', 'basketball'], kind: 'action', target: 1, reward: { physical: 0.8 } },
-    { text: 'Volunteer at the clean-up', icon: '🧹', actions: ['volunteer'], kind: 'action', target: 1, reward: { eq: 1 } },
+    { text: tr("Go for a jog"), icon: '👟', actions: ['jog', 'basketball'], kind: 'action', target: 1, reward: { physical: 0.8 } },
+    { text: tr("Volunteer at the clean-up"), icon: '🧹', actions: ['volunteer'], kind: 'action', target: 1, reward: { eq: 1 } },
   ],
   mall: [
-    { text: 'Upgrade your look', icon: '✂️', actions: ['haircut', 'buyClothes'], kind: 'action', target: 1, reward: { appearance: 1 }, ok: (s) => s.money >= 35 },
-    { text: 'Window shop without buying', icon: '👀', actions: ['browse'], kind: 'action', target: 1, reward: { eq: 0.5 } },
+    { text: tr("Upgrade your look"), icon: '✂️', actions: ['haircut', 'buyClothes'], kind: 'action', target: 1, reward: { appearance: 1 }, ok: (s) => s.money >= 35 },
+    { text: tr("Window shop without buying"), icon: '👀', actions: ['browse'], kind: 'action', target: 1, reward: { eq: 0.5 } },
   ],
   work: [
-    { text: 'Work a full shift', icon: '💼', actions: ['shift'], kind: 'action', target: 1, reward: { eq: 0.5 } },
-    { text: 'Help 2 customers', icon: '🤝', actions: ['helpCustomer'], kind: 'action', target: 2, reward: { eq: 1 } },
+    { text: tr("Work a full shift"), icon: '💼', actions: ['shift'], kind: 'action', target: 1, reward: { eq: 0.5 } },
+    { text: tr("Help 2 customers"), icon: '🤝', actions: ['helpCustomer'], kind: 'action', target: 2, reward: { eq: 1 } },
   ],
   party: [
-    { text: 'Have fun and stay in control', icon: '🧠', kind: 'sober', target: 1, reward: { eq: 1.5 } },
+    { text: tr("Have fun and stay in control"), icon: '🧠', kind: 'sober', target: 1, reward: { eq: 1.5 } },
   ],
-  pub: [{ text: 'Stay in control tonight', icon: '🧠', kind: 'sober', target: 1, reward: { eq: 1.5 } }],
+  pub: [{ text: tr("Stay in control tonight"), icon: '🧠', kind: 'sober', target: 1, reward: { eq: 1.5 } }],
   home: [
-    { text: 'Do homework or read', icon: '📚', actions: ['homework', 'read', 'onlineCourse'], kind: 'action', target: 1, reward: { intelligence: 1 } },
-    { text: 'Shower and get ready', icon: '🚿', actions: ['shower', 'groom'], kind: 'action', target: 1, reward: { appearance: 0.8 } },
+    { text: tr("Do homework or read"), icon: '📚', actions: ['homework', 'read', 'onlineCourse'], kind: 'action', target: 1, reward: { intelligence: 1 } },
+    { text: tr("Shower and get ready"), icon: '🚿', actions: ['shower', 'groom'], kind: 'action', target: 1, reward: { appearance: 0.8 } },
   ],
 };
 
-const SOCIAL_GOAL: GoalTemplate = { text: 'Have 2 good chats with people', icon: '💬', kind: 'social', target: 2, reward: { eq: 1 } };
+const SOCIAL_GOAL: GoalTemplate = { text: tr("Have 2 good chats with people"), icon: '💬', kind: 'social', target: 2, reward: { eq: 1 } };
 
 /** Build today's goals from the plan: one per scene (the first that fits) plus a social goal, max 4. */
 export function makeDailyGoals(s: GameState): DailyGoal[] {
@@ -116,18 +117,18 @@ const friends = (s: GameState, min: number) => s.npcs.filter((n) => n.friendship
 const clean = (s: GameState) => !s.flags.some((f) => f === 'record' || f === 'addicted');
 
 export const LIFE_GOALS: LifeGoal[] = [
-  { id: 'friends3', icon: '👥', text: 'Make 3 friends', progress: (s) => friends(s, 30) / 3 },
-  { id: 'bestie', icon: '💛', text: 'Have a best friend', progress: (s) => Math.max(0, ...s.npcs.map((n) => n.friendship)) / 70 },
-  { id: 'gpa', icon: '🎓', text: 'Get your GPA to 3.5', progress: (s) => (s.education !== 'none' && s.gpa < 3.5 ? 0 : s.gpa / 3.5) },
-  { id: 'invest', icon: '📈', text: 'Start investing in an index fund', progress: (s) => (s.holdings.index > 0 ? 1 : 0) },
-  { id: 'save1k', icon: '💰', text: 'Build a $1,000 net worth', progress: (s) => netWorth(s) / 1000 },
-  { id: 'lessons10', icon: '📓', text: 'Learn 10 life lessons', progress: (s) => s.lessons.length / 10 },
-  { id: 'balanced50', icon: '⚖️', text: 'Get all 5 attributes to 50', progress: (s) => minAttr(s) / 50 },
-  { id: 'clean21', icon: '🛡️', text: 'Reach 21 with no record or addiction', progress: (s) => (clean(s) ? Math.min(1, (s.player.age - 14) / 7) : 0) },
-  { id: 'college', icon: '🏫', text: 'Go to college or trade school', progress: (s) => (s.education === 'college' || s.education === 'trade' ? 1 : 0) },
-  { id: 'net100k', icon: '🏦', text: 'Reach a $100k net worth', progress: (s) => netWorth(s) / 100000 },
-  { id: 'balanced70', icon: '🌟', text: 'Get all 5 attributes to 70', progress: (s) => minAttr(s) / 70 },
-  { id: 'live80', icon: '🎂', text: 'Live to 80', progress: (s) => s.player.age / 80 },
+  { id: 'friends3', icon: '👥', text: tr("Make 3 friends"), progress: (s) => friends(s, 30) / 3 },
+  { id: 'bestie', icon: '💛', text: tr("Have a best friend"), progress: (s) => Math.max(0, ...s.npcs.map((n) => n.friendship)) / 70 },
+  { id: 'gpa', icon: '🎓', text: tr("Get your GPA to 3.5"), progress: (s) => (s.education !== 'none' && s.gpa < 3.5 ? 0 : s.gpa / 3.5) },
+  { id: 'invest', icon: '📈', text: tr("Start investing in an index fund"), progress: (s) => (s.holdings.index > 0 ? 1 : 0) },
+  { id: 'save1k', icon: '💰', text: tr("Build a $1,000 net worth"), progress: (s) => netWorth(s) / 1000 },
+  { id: 'lessons10', icon: '📓', text: tr("Learn 10 life lessons"), progress: (s) => s.lessons.length / 10 },
+  { id: 'balanced50', icon: '⚖️', text: tr("Get all 5 attributes to 50"), progress: (s) => minAttr(s) / 50 },
+  { id: 'clean21', icon: '🛡️', text: tr("Reach 21 with no record or addiction"), progress: (s) => (clean(s) ? Math.min(1, (s.player.age - 14) / 7) : 0) },
+  { id: 'college', icon: '🏫', text: tr("Go to college or trade school"), progress: (s) => (s.education === 'college' || s.education === 'trade' ? 1 : 0) },
+  { id: 'net100k', icon: '🏦', text: tr("Reach a $100k net worth"), progress: (s) => netWorth(s) / 100000 },
+  { id: 'balanced70', icon: '🌟', text: tr("Get all 5 attributes to 70"), progress: (s) => minAttr(s) / 70 },
+  { id: 'live80', icon: '🎂', text: tr("Live to 80"), progress: (s) => s.player.age / 80 },
 ];
 
 /** Marks newly achieved life goals; returns them so the UI can celebrate. */
@@ -135,7 +136,7 @@ export function checkLifeGoals(s: GameState): LifeGoal[] {
   const fresh = LIFE_GOALS.filter((g) => !s.lifeGoalsDone.includes(g.id) && g.progress(s) >= 1);
   for (const g of fresh) {
     s.lifeGoalsDone.push(g.id);
-    log(s, `🏆 Life goal: ${g.text}`, 'good');
+    log(s, tr("🏆 Life goal: {text}", { text: g.text }), 'good');
     if (g.id === 'invest') unlock(s, 'compound');
   }
   return fresh;

@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import * as THREE from 'three';
 import { box, cyl, grass, group, mat, obj, sphere, tree } from '../kit';
 import type { SceneBuilder, SceneObject } from './types';
@@ -72,11 +73,11 @@ export const buildPark: SceneBuilder = () => {
     pond.add(sphere(s, '#9e9e9e', Math.cos(a) * (pondR + 0.3), 0.12, Math.sin(a) * (pondR + 0.3)));
   const ducks = [duck('#ffffff'), duck('#8d6e63'), duck('#ffffff'), duck('#a1887f')];
   for (const d of ducks) pond.add(d);
-  objects.push(obj('pond', 'Duck Pond', ['feedDucks'], pond, -4.2, -4.2, 5.4, 5.4, [-4.2, -0.9]));
+  objects.push(obj('pond', tr("Duck Pond"), ['feedDucks'], pond, -4.2, -4.2, 5.4, 5.4, [-4.2, -0.9]));
 
-  objects.push(obj('benchPond', 'Bench', ['sitBench'], bench(), 3.6, -2.6, 1.8, 0.6, [3.6, -1.7]));
+  objects.push(obj('benchPond', tr("Bench"), ['sitBench'], bench(), 3.6, -2.6, 1.8, 0.6, [3.6, -1.7]));
   const b2 = bench();
-  objects.push(obj('benchGarden', 'Garden Bench', ['sitBench'], b2, -4.6, 4.4, 1.8, 0.6, [-4.6, 5.3]));
+  objects.push(obj('benchGarden', tr("Garden Bench"), ['sitBench'], b2, -4.6, 4.4, 1.8, 0.6, [-4.6, 5.3]));
 
   const sign = group(
     cyl(0.05, 0.05, 1.5, '#6d4c41', 0, 0, 0, 8),
@@ -84,7 +85,7 @@ export const buildPark: SceneBuilder = () => {
     box(0.7, 0.1, 0.07, '#ffffff', 0, 1.45, 0.06, 0.02),
     box(0.3, 0.1, 0.07, '#ffd166', 0.15, 1.28, 0.06, 0.02),
   );
-  objects.push(obj('jogTrail', 'Jogging Trail', ['jog'], sign, 7.6, 4.4, 0.5, 0.4, [7.6, 5.3]));
+  objects.push(obj('jogTrail', tr("Jogging Trail"), ['jog'], sign, 7.6, 4.4, 0.5, 0.4, [7.6, 5.3]));
 
   const cleanup = group(
     cyl(0.32, 0.28, 0.9, '#2e7d32', -0.5, 0, 0, 14),
@@ -95,7 +96,7 @@ export const buildPark: SceneBuilder = () => {
     cyl(0.03, 0.03, 1.7, '#555', -0.85, 0, -0.3, 6),
     cyl(0.03, 0.03, 1.7, '#555', 0.85, 0, -0.3, 6),
   );
-  objects.push(obj('cleanup', 'Volunteer Cleanup', ['volunteer'], cleanup, 7, -7.6, 2.0, 0.9, [7, -6.4]));
+  objects.push(obj('cleanup', tr("Volunteer Cleanup"), ['volunteer'], cleanup, 7, -7.6, 2.0, 0.9, [7, -6.4]));
 
   const court = group(box(3.6, 0.03, 3.6, '#d77a61', 0, 0, 2.2, 0.01), box(1.6, 0.04, 1.4, '#e9c46a', 0, 0, 1.0, 0.01));
   const hoop = group(
@@ -107,7 +108,7 @@ export const buildPark: SceneBuilder = () => {
   rim.rotation.x = Math.PI / 2;
   rim.position.set(0, 2.75, 0.32);
   hoop.add(rim, court);
-  objects.push(obj('hoop', 'Basketball Hoop', ['basketball'], hoop, 4, -9.4, 1.6, 0.6, [4, -7.2]));
+  objects.push(obj('hoop', tr("Basketball Hoop"), ['basketball'], hoop, 4, -9.4, 1.6, 0.6, [4, -7.2]));
 
   const ducksPhase = ducks.map((_, i) => (i / ducks.length) * Math.PI * 2);
   const update = (t: number) => {
@@ -123,7 +124,7 @@ export const buildPark: SceneBuilder = () => {
 
   return {
     id: 'park',
-    title: 'Park',
+    title: tr("Park"),
     root,
     objects,
     half,

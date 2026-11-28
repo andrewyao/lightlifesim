@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import * as THREE from 'three';
 import { backWalls, box, cyl, floor, group, obj, plant, rug, sphere, windowOn } from '../kit';
 import type { SceneBuilder, SceneObject } from './types';
@@ -62,7 +63,7 @@ export const buildParty: SceneBuilder = () => {
   for (const i of [7, 8]) dj.children[i].rotation.x = Math.PI / 2;
   dance.position.z = 3.1;
   dj.add(dance);
-  objects.push(obj('danceFloor', 'Dance Floor', ['dance'], dj, 2.5, -4.1, 3.0, 0.6, [2.5, -1.5]));
+  objects.push(obj('danceFloor', tr("Dance Floor"), ['dance'], dj, 2.5, -4.1, 3.0, 0.6, [2.5, -1.5]));
 
   const couch = group(
     box(2.8, 0.5, 1.0, '#ff5d8f'),
@@ -72,7 +73,7 @@ export const buildParty: SceneBuilder = () => {
     box(0.55, 0.15, 0.5, '#2ef2ff', -0.6, 0.5, 0.05),
     box(0.55, 0.15, 0.5, '#ffe03a', 0.6, 0.5, 0.05),
   );
-  objects.push(obj('couch', 'Couch', ['mingle'], couch, -4.4, 1.6, 2.8, 1.0, [-4.4, 2.8]));
+  objects.push(obj('couch', tr("Couch"), ['mingle'], couch, -4.4, 1.6, 2.8, 1.0, [-4.4, 2.8]));
 
   const drinks = group(
     box(2.2, 0.08, 0.8, '#d8c3a5', 0, 0.75, 0),
@@ -84,7 +85,7 @@ export const buildParty: SceneBuilder = () => {
     box(0.45, 0.35, 0.35, '#4fc3f7', -0.75, 0.83, -0.15),
   );
   for (let i = 0; i < 6; i++) drinks.add(cup('#e63946', -0.35 + (i % 3) * 0.22, 0.83, (i < 3 ? 0.1 : -0.12)));
-  objects.push(obj('drinks', 'Drinks Table', ['drink', 'soda', 'leaveDrink'], drinks, -3.6, -7.2, 2.2, 0.8, [-3.6, -6.2]));
+  objects.push(obj('drinks', tr("Drinks Table"), ['drink', 'soda', 'leaveDrink'], drinks, -3.6, -7.2, 2.2, 0.8, [-3.6, -6.2]));
 
   const snacks = group(
     box(2.0, 0.08, 0.8, '#ffe8d6', 0, 0.75, 0),
@@ -97,7 +98,7 @@ export const buildParty: SceneBuilder = () => {
     sphere(0.14, '#e63946', 0.1, 0.98, 0),
   );
   snacks.rotation.y = Math.PI / 2;
-  objects.push(obj('snacks', 'Snack Table', ['snacks'], snacks, -7.4, -3.4, 0.8, 2.0, [-6.4, -3.4]));
+  objects.push(obj('snacks', tr("Snack Table"), ['snacks'], snacks, -7.4, -3.4, 0.8, 2.0, [-6.4, -3.4]));
 
   const kitchen = group(
     box(2.6, 0.95, 0.9, '#f4f1ea'),
@@ -108,11 +109,11 @@ export const buildParty: SceneBuilder = () => {
     box(0.06, 0.5, 0.06, '#888', 2.15, 1.1, 0.46),
     cyl(0.07, 0.05, 0.16, '#e63946', 0.4, 1.0, 0.1, 10),
   );
-  objects.push(obj('kitchen', 'Kitchen Sink', ['water'], kitchen, 5.4, -7.4, 3.6, 1.0, [5.0, -6.3]));
+  objects.push(obj('kitchen', tr("Kitchen Sink"), ['water'], kitchen, 5.4, -7.4, 3.6, 1.0, [5.0, -6.3]));
 
   const bath = group(box(1.2, 2.3, 0.12, '#e0e1dd'), box(0.5, 0.3, 0.05, '#2ef2ff', 0, 1.8, 0.07), sphere(0.06, '#c0c0c0', 0.45, 1.05, 0.1));
   bath.rotation.y = Math.PI / 2;
-  objects.push(obj('bathroom', 'Bathroom', ['restroom'], bath, -7.9, 5.4, 0.2, 1.2, [-7.0, 5.4]));
+  objects.push(obj('bathroom', tr("Bathroom"), ['restroom'], bath, -7.9, 5.4, 0.2, 1.2, [-7.0, 5.4]));
 
   const front = group(
     box(1.3, 2.4, 0.12, '#8d5524'),
@@ -121,7 +122,7 @@ export const buildParty: SceneBuilder = () => {
     box(0.3, 0.45, 0.1, '#222', 1.0, 1.2, 0.05),
     box(0.22, 0.3, 0.02, '#59c3ff', 1.0, 1.3, 0.11, 0.01),
   );
-  objects.push(obj('frontDoor', 'Front Door (Call a Ride)', ['callRide'], front, -0.6, -7.9, 1.6, 0.2, [-0.6, -7.0]));
+  objects.push(obj('frontDoor', tr("Front Door (Call a Ride)"), ['callRide'], front, -0.6, -7.9, 1.6, 0.2, [-0.6, -7.0]));
 
   const lamps = NEON.map((c) => new THREE.Color(c));
   const tmp = new THREE.Color();
@@ -144,7 +145,7 @@ export const buildParty: SceneBuilder = () => {
 
   return {
     id: 'party',
-    title: 'House Party',
+    title: tr("House Party"),
     root,
     objects,
     half,

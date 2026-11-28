@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import * as THREE from 'three';
 import { backWalls, box, cyl, floor, group, obj, plant, rug, sphere, windowOn } from '../kit';
 import type { SceneBuilder, SceneObject } from './types';
@@ -51,7 +52,7 @@ export const buildSchool: SceneBuilder = () => {
     box(0.55, 0.5, 0.55, '#3d405b', 0, 0, -0.95),
     box(0.55, 0.6, 0.08, '#3d405b', 0, 0.5, -1.2),
   );
-  objects.push(obj('teacherDesk', "Teacher's Desk", ['askQuestion'], teacher, 0, -5.4, 2.2, 1.0, [0, -4.2]));
+  objects.push(obj('teacherDesk', tr("Teacher's Desk"), ['askQuestion'], teacher, 0, -5.4, 2.2, 1.0, [0, -4.2]));
 
   const deskColors = ['#e9a23b', '#5aa9e6', '#7bc96f', '#ef6f6c', '#b48ee0', '#f2c14e'];
   let n = 0;
@@ -72,7 +73,7 @@ export const buildSchool: SceneBuilder = () => {
       ));
       desk.children[0].position.z = -0.35;
       n++;
-      objects.push(obj(`desk${n}`, 'Student Desk', ['attendClass', 'askQuestion', 'goofOff', 'takeTest'], desk, x, z + 0.35, 1.2, 1.4, [x, z + 1.65]));
+      objects.push(obj(`desk${n}`, tr("Student Desk"), ['attendClass', 'askQuestion', 'goofOff', 'takeTest'], desk, x, z + 0.35, 1.2, 1.4, [x, z + 1.65]));
     }
 
   const lockerColors = ['#3f7fbf', '#e05a47', '#3f7fbf', '#f2b134', '#3f7fbf', '#4caf7a'];
@@ -85,7 +86,7 @@ export const buildSchool: SceneBuilder = () => {
     lockers.add(box(0.05, 0.2, 0.04, '#cfd8dc', lx + 0.22, 1.0, 0.29, 0.01));
   });
   lockers.rotation.y = Math.PI / 2;
-  objects.push(obj('lockers', 'Lockers', ['locker'], lockers, -7.6, 3.4, 0.6, 4.2, [-6.6, 3.4]));
+  objects.push(obj('lockers', tr("Lockers"), ['locker'], lockers, -7.6, 3.4, 0.6, 4.2, [-6.6, 3.4]));
 
   // hallway trophy case against the west wall
   const trophy = group(box(1.4, 1.6, 0.4, '#7a5236'), box(1.25, 1.1, 0.02, '#cfefff', 0, 0.35, 0.2, 0.01));
@@ -96,7 +97,7 @@ export const buildSchool: SceneBuilder = () => {
 
   return {
     id: 'school',
-    title: 'School',
+    title: tr("School"),
     root,
     objects,
     half,

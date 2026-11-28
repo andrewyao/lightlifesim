@@ -1,9 +1,11 @@
+import { tr } from '../i18n';
 import * as THREE from 'three';
 import { assetScore, legacyScore, netWorth } from '../sim/attributes';
 import { LESSONS, LESSON_BY_ID } from '../sim/lessons';
 import { commitPlan, optionsFor, slotsToday, type PlanOption } from '../sim/planner';
 import { EYES, HAIRS, HAIR_STYLES, PANTS, SHIRTS, SKINS } from '../sim/state';
 import { ATTRS, type GameState, type Gender, type Look, type Slot } from '../sim/types';
+import { hairStyleLabel } from '../i18n/labels';
 import { createAvatar } from '../world/avatar';
 import { ATTR_META } from './hud';
 import { $, h, money } from './dom';
@@ -14,24 +16,24 @@ export function titleScreen(hasSave: boolean, onNew: () => void, onContinue: () 
   overlay().replaceChildren(
     h('div', { class: 'scrim title-screen' },
       h('div', { class: 'title-card' },
-        h('div', { class: 'logo' }, h('span', null, 'Life'), h('span', { class: 'accent' }, 'Sim')),
-        h('p', { class: 'tagline' }, 'Every day is a choice. Every choice shapes a life.'),
+        h('div', { class: 'logo' }, h('span', null, tr("Life")), h('span', { class: 'accent' }, tr("Sim"))),
+        h('p', { class: 'tagline' }, tr("Every day is a choice. Every choice shapes a life.")),
         h('div', { class: 'title-btns' },
-          hasSave ? h('button', { class: 'btn primary big', onclick: onContinue }, '▶ Continue life') : '',
-          h('button', { class: `btn ${hasSave ? '' : 'primary'} big`, onclick: onNew }, '✨ Start a new life'),
+          hasSave ? h('button', { class: 'btn primary big', onclick: onContinue }, tr("▶ Continue life")) : '',
+          h('button', { class: `btn ${hasSave ? '' : 'primary'} big`, onclick: onNew }, tr("✨ Start a new life")),
         ),
         h('div', { class: 'how' },
-          h('div', null, '🗓️ Plan each day'),
-          h('div', null, '👆 Tap people & things'),
-          h('div', null, '📈 Grow 5 attributes'),
-          h('div', null, '📓 Learn life lessons'),
+          h('div', null, tr("🗓️ Plan each day")),
+          h('div', null, tr("👆 Tap people & things")),
+          h('div', null, tr("📈 Grow 5 attributes")),
+          h('div', null, tr("📓 Learn life lessons")),
         ),
       ),
     ),
   );
 }
 
-const SLOT_LABEL: Record<Slot, string> = { morning: '🌅 Morning', afternoon: '☀️ Afternoon', evening: '🌇 Evening', night: '🌙 Night' };
+const SLOT_LABEL: Record<Slot, string> = { morning: tr('🌅 Morning'), afternoon: tr('☀️ Afternoon'), evening: tr('🌇 Evening'), night: tr('🌙 Night') };
 
 export function creatorScreen(onDone: (p: { name: string; gender: Gender; look: Look }) => void) {
   let gender: Gender = 'female';
@@ -77,7 +79,7 @@ export function creatorScreen(onDone: (p: { name: string; gender: Gender; look: 
       const b = h('button', { class: `swatch ${look[key] === c ? 'on' : ''}`, style: `background:${c}`, onclick: () => { look[key] = c; refresh(); b.parentElement!.querySelectorAll('.swatch').forEach((x) => x.classList.remove('on')); b.classList.add('on'); } });
       return b;
     }));
-  const name = h('input', { class: 'name', value: 'Alex', maxlength: 14, placeholder: 'Your name' });
+  const name = h('input', { class: 'name', value: 'Alex', maxlength: 14, placeholder: tr('Your name') });
   const seg = <T extends string>(vals: T[], cur: () => T, set: (v: T) => void, label: (v: T) => string) => {
     const wrap = h('div', { class: 'seg' });
     const draw = () => wrap.replaceChildren(...vals.map((v) => h('button', { class: cur() === v ? 'on' : '', onclick: () => { set(v); refresh(); draw(); } }, label(v))));
@@ -88,24 +90,24 @@ export function creatorScreen(onDone: (p: { name: string; gender: Gender; look: 
   overlay().replaceChildren(
     h('div', { class: 'scrim creator' },
       h('div', { class: 'creator-card card' },
-        h('h2', null, 'Create your teen'),
-        h('p', { class: 'muted' }, 'You start at 14, in your first year of high school.'),
+        h('h2', null, tr("Create your teen")),
+        h('p', { class: 'muted' }, tr("You start at 14, in your first year of high school.")),
         h('div', { class: 'creator-body' },
           canvasHost,
           h('div', { class: 'creator-form' },
-            h('label', null, 'Name', name),
-            h('label', null, 'Gender', seg<Gender>(['female', 'male'], () => gender, (v) => (gender = v), (v) => (v === 'female' ? '♀ Female' : '♂ Male'))),
-            h('label', null, 'Skin', swatches(SKINS, 'skin')),
-            h('label', null, 'Hair', swatches(HAIRS, 'hair')),
-            h('label', null, 'Eyes', swatches(EYES, 'eyes')),
-            h('label', null, 'Style', seg(HAIR_STYLES, () => look.hairStyle, (v) => (look.hairStyle = v), (v) => v)),
-            h('label', null, 'Top', swatches(SHIRTS, 'shirt')),
-            h('label', null, 'Bottoms', swatches(PANTS, 'pants')),
-            h('label', null, 'Extra', seg<NonNullable<Look['accessory']>>(['backpack', 'headphones', 'cap', 'glasses', 'none'], () => look.accessory ?? 'none', (v) => (look.accessory = v), (v) => ({ backpack: '🎒 Backpack', headphones: '🎧 Phones', cap: '🧢 Cap', glasses: '👓 Glasses', none: 'None' })[v])),
-            h('label', null, 'Build', seg(['0.9', '1', '1.12'], () => String(look.build), (v) => (look.build = Number(v)), (v) => ({ '0.9': 'Slim', '1': 'Average', '1.12': 'Broad' })[v] ?? v)),
+            h('label', null, tr("Name"), name),
+            h('label', null, tr("Gender"), seg<Gender>(['female', 'male'], () => gender, (v) => (gender = v), (v) => (v === 'female' ? '♀ Female' : '♂ Male'))),
+            h('label', null, tr("Skin"), swatches(SKINS, 'skin')),
+            h('label', null, tr("Hair"), swatches(HAIRS, 'hair')),
+            h('label', null, tr("Eyes"), swatches(EYES, 'eyes')),
+            h('label', null, tr("Style"), seg(HAIR_STYLES, () => look.hairStyle, (v) => (look.hairStyle = v), hairStyleLabel)),
+            h('label', null, tr("Top"), swatches(SHIRTS, 'shirt')),
+            h('label', null, tr("Bottoms"), swatches(PANTS, 'pants')),
+            h('label', null, tr("Extra"), seg<NonNullable<Look['accessory']>>(['backpack', 'headphones', 'cap', 'glasses', 'none'], () => look.accessory ?? 'none', (v) => (look.accessory = v), (v) => ({ backpack: tr('🎒 Backpack'), headphones: tr('🎧 Phones'), cap: tr('🧢 Cap'), glasses: tr('👓 Glasses'), none: tr('None') })[v])),
+            h('label', null, tr("Build"), seg(['0.9', '1', '1.12'], () => String(look.build), (v) => (look.build = Number(v)), (v) => ({ '0.9': tr('Slim'), '1': tr('Average'), '1.12': tr('Broad') })[v] ?? v)),
           ),
         ),
-        h('button', { class: 'btn primary big', onclick: () => { alive = false; renderer.dispose(); onDone({ name: (name.value || 'Alex').trim(), gender, look: { ...look } }); } }, 'Begin life →'),
+        h('button', { class: 'btn primary big', onclick: () => { alive = false; renderer.dispose(); onDone({ name: (name.value || 'Alex').trim(), gender, look: { ...look } }); } }, tr("Begin life →")),
       ),
     ),
   );
@@ -115,7 +117,7 @@ export function plannerScreen(s: GameState, onDone: () => void) {
   const slots = slotsToday(s);
   const chosen = new Map<Slot, PlanOption>();
   const cols = h('div', { class: 'plan-cols' });
-  const go = h('button', { class: 'btn primary big', disabled: true, onclick: () => { commitPlan(s, slots.map((sl) => chosen.get(sl)!)); onDone(); } }, 'Start the day →');
+  const go = h('button', { class: 'btn primary big', disabled: true, onclick: () => { commitPlan(s, slots.map((sl) => chosen.get(sl)!)); onDone(); } }, tr("Start the day →"));
   const weekday = slots.length === 3;
 
   const draw = () => {
@@ -132,7 +134,7 @@ export function plannerScreen(s: GameState, onDone: () => void) {
           return h('button', { class: `plan-card ${on ? 'on' : ''} risk${o.risk}`, onclick: () => { chosen.set(slot, o); draw(); } },
             h('div', { class: 'pc-top' }, h('span', { class: 'pc-icon' }, o.icon), h('b', null, o.label)),
             h('small', null, o.desc),
-            h('div', { class: 'pc-tags' }, ...o.gains.map((g) => h('span', { class: 'tag' }, g)), o.risk >= 2 ? h('span', { class: 'tag bad' }, o.risk === 3 ? '⚠️ High risk' : '⚠️ Risky') : ''),
+            h('div', { class: 'pc-tags' }, ...o.gains.map((g) => h('span', { class: 'tag' }, g)), o.risk >= 2 ? h('span', { class: 'tag bad' }, o.risk === 3 ? tr("⚠️ High risk") : tr("⚠️ Risky")) : ''),
           );
         }),
       );
@@ -145,9 +147,9 @@ export function plannerScreen(s: GameState, onDone: () => void) {
     h('div', { class: 'scrim planner' },
       h('div', { class: 'card plan-card-wrap' },
         h('div', { class: 'plan-head' },
-          h('h2', null, `Day ${s.day} · ${weekday ? 'School day' : 'Weekend'}`),
-          h('span', { class: 'muted' }, `Age ${Math.floor(s.player.age)} · ${money(s.money)} · Pick one plan for each part of the day`),
-          h('p', { class: 'aim' }, '🎯 Grow all five — 💪 Physical ✨ Appearance 🧠 Intelligence 💛 EQ 💰 Assets. Each place grows different ones, and each plan comes with goals for the day.'),
+          h('h2', null, tr("Day {day} · {v}", { day: s.day, v: weekday ? 'School day' : 'Weekend' })),
+          h('span', { class: 'muted' }, tr("Age {floor} · {money} · Pick one plan for each part of the day", { floor: Math.floor(s.player.age), money: money(s.money) })),
+          h('p', { class: 'aim' }, tr("🎯 Grow all five — 💪 Physical ✨ Appearance 🧠 Intelligence 💛 EQ 💰 Assets. Each place grows different ones, and each plan comes with goals for the day.")),
           h('div', { class: 'aim-stats' }, ...ATTRS.map((k) => h('span', { class: 'tag' }, `${ATTR_META[k].icon} ${Math.round(s.player.attrs[k])}`)), h('span', { class: 'tag' }, `💰 ${money(netWorth(s))}`)),
         ),
         cols,
@@ -164,18 +166,18 @@ export function summaryScreen(s: GameState, onDone: () => void) {
     return h('div', { class: 'sum-row' }, h('span', null, `${ATTR_META[k].icon} ${ATTR_META[k].label}`), h('b', null, s.player.attrs[k].toFixed(1)), h('span', { class: d >= 0 ? 'pos' : 'neg' }, `${d >= 0 ? '+' : ''}${d.toFixed(1)}`));
   });
   const dm = netWorth(s) - s.report.moneyBefore;
-  rows.push(h('div', { class: 'sum-row' }, h('span', null, '💰 Net worth'), h('b', null, money(netWorth(s))), h('span', { class: dm >= 0 ? 'pos' : 'neg' }, `${dm >= 0 ? '+' : ''}${money(dm)}`)));
+  rows.push(h('div', { class: 'sum-row' }, h('span', null, tr("💰 Net worth")), h('b', null, money(netWorth(s))), h('span', { class: dm >= 0 ? 'pos' : 'neg' }, `${dm >= 0 ? '+' : ''}${money(dm)}`)));
   overlay().replaceChildren(
     h('div', { class: 'scrim' },
       h('div', { class: 'card summary' },
         h('div', { class: 'card-icon' }, '🌙'),
-        h('h2', null, `End of day ${s.day - 1}`),
+        h('h2', null, tr("End of day {v}", { v: s.day - 1 })),
         h('div', { class: 'sum-grid' }, ...rows),
         s.dailyGoals.length ? h('div', { class: 'goal-list big' }, ...s.dailyGoals.map((g) => h('div', { class: `goal ${g.done ? 'done' : ''}` }, h('span', null, g.done ? '✅' : '❌'), h('span', { class: 'goal-text' }, g.text)))) : '',
-        h('p', { class: 'muted center' }, `⭐ ${s.dailyGoals.filter((g) => g.done).length}/${s.dailyGoals.length} goals today · ${s.stars} stars this life`),
+        h('p', { class: 'muted center' }, tr("⭐ {length}/{length2} goals today · {stars} stars this life", { length: s.dailyGoals.filter((g) => g.done).length, length2: s.dailyGoals.length, stars: s.stars })),
         s.report.lines.length ? h('ul', { class: 'log' }, ...s.report.lines.slice(-6).map((l) => h('li', null, l))) : '',
-        ...s.report.lessons.map((id) => LESSON_BY_ID[id]).filter(Boolean).map((l) => h('div', { class: 'lesson-pop new' }, h('div', { class: 'lp-head' }, '📓 Lesson learned'), h('b', null, `${l.icon} ${l.title}`))),
-        h('button', { class: 'btn primary big', onclick: onDone }, 'Next day →'),
+        ...s.report.lessons.map((id) => LESSON_BY_ID[id]).filter(Boolean).map((l) => h('div', { class: 'lesson-pop new' }, h('div', { class: 'lp-head' }, tr("📓 Lesson learned")), h('b', null, `${l.icon} ${l.title}`))),
+        h('button', { class: 'btn primary big', onclick: onDone }, tr("Next day →")),
       ),
     ),
   );
@@ -190,17 +192,17 @@ export function endScreen(s: GameState, onRestart: () => void) {
       h('div', { class: 'card end' },
         h('div', { class: 'card-icon' }, '🕊️'),
         h('h2', null, `${s.player.name}, ${Math.floor(s.player.age)}`),
-        h('p', { class: 'muted' }, `Passed away from ${s.causeOfDeath ?? 'unknown causes'}.`),
-        h('div', { class: 'legacy' }, h('small', null, 'Legacy score'), h('b', null, String(score))),
+        h('p', { class: 'muted' }, tr("Passed away from {v}.", { v: s.causeOfDeath ?? 'unknown causes' })),
+        h('div', { class: 'legacy' }, h('small', null, tr("Legacy score")), h('b', null, String(score))),
         h('div', { class: 'sum-grid' },
           ...(['physical', 'appearance', 'intelligence', 'eq'] as const).map((k) => h('div', { class: 'sum-row' }, h('span', null, `${ATTR_META[k].icon} ${ATTR_META[k].label}`), h('b', null, a[k].toFixed(0)))),
-          h('div', { class: 'sum-row' }, h('span', null, '💰 Net worth'), h('b', null, `${money(netWorth(s))} (${Math.round(assetScore(s))})`)),
-          h('div', { class: 'sum-row' }, h('span', null, '👥 Friends'), h('b', null, String(friends.length))),
-          h('div', { class: 'sum-row' }, h('span', null, '📓 Lessons'), h('b', null, `${s.lessons.length}/${LESSONS.length}`)),
+          h('div', { class: 'sum-row' }, h('span', null, tr("💰 Net worth")), h('b', null, `${money(netWorth(s))} (${Math.round(assetScore(s))})`)),
+          h('div', { class: 'sum-row' }, h('span', null, tr("👥 Friends")), h('b', null, String(friends.length))),
+          h('div', { class: 'sum-row' }, h('span', null, tr("📓 Lessons")), h('b', null, `${s.lessons.length}/${LESSONS.length}`)),
         ),
-        h('h4', null, 'Your life'),
-        h('ul', { class: 'log tall' }, ...s.log.map((e) => h('li', { class: e.tone }, h('b', null, `Age ${Math.floor(e.age)}`), ' ', e.text))),
-        h('button', { class: 'btn primary big', onclick: onRestart }, 'Live another life'),
+        h('h4', null, tr("Your life")),
+        h('ul', { class: 'log tall' }, ...s.log.map((e) => h('li', { class: e.tone }, h('b', null, tr("Age {floor}", { floor: Math.floor(e.age) })), ' ', e.text))),
+        h('button', { class: 'btn primary big', onclick: onRestart }, tr("Live another life")),
       ),
     ),
   );

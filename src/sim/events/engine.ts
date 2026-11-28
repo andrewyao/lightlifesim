@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 import { applyAttrs, applyNeeds, checkChance, clamp, failureOdds } from '../attributes';
 import { die, log, unlock } from '../life';
 import { rng } from '../rng';
@@ -22,7 +23,7 @@ export function makeCtx(s: GameState, actor?: Npc): EventCtx {
     check: (attr: Attr, difficulty: number) => rng(s) < checkChance(s, attr, difficulty),
     bad: (base: number) => rng(s) < failureOdds(s, base),
     actor,
-    actorName: actor?.name ?? 'Someone',
+    actorName: actor?.name ?? tr('Someone'),
   };
 }
 
@@ -87,18 +88,18 @@ export function byId(s: GameState, id: string, present: Npc[]): ActiveEvent | nu
 export interface Applied {
   outcome: Outcome;
   newLesson?: string;
-  deltas: string[];
+  deltas: { text: string; bad: boolean }[];
 }
 
 export function applyOutcome(s: GameState, ev: ActiveEvent, o: Outcome): Applied {
-  const deltas: string[] = [];
+  const deltas: Applied['deltas'] = [];
   const fmt = (n: number) => (n > 0 ? `+${Math.round(n * 10) / 10}` : `${Math.round(n * 10) / 10}`);
   if (o.attrs) {
     const before = { ...s.player.attrs };
     applyAttrs(s, o.attrs);
     for (const k of Object.keys(o.attrs) as Attr[]) {
       const d = s.player.attrs[k] - before[k];
-      if (Math.abs(d) >= 0.05) deltas.push(`${LABEL[k] ?? k} ${fmt(d)}`);
+      if (Math.abs(d) >= 0.05) deltas.push({ text: `${LABEL[k] ?? k} ${fmt(d)}`, bad: d < 0 });
     }
   }
   if (o.needs) applyNeeds(s, o.needs);
@@ -107,19 +108,19 @@ export function applyOutcome(s: GameState, ev: ActiveEvent, o: Outcome): Applied
       s.holdings.debt += -o.money - s.money;
       s.money = 0;
     } else s.money += o.money;
-    deltas.push(`$${fmt(o.money)}`);
+    deltas.push({ text: `$${fmt(o.money)}`, bad: o.money < 0 });
   }
   if (o.impairment) {
     s.impairment = clamp(s.impairment + o.impairment);
     s.peakImpairment = Math.max(s.peakImpairment, s.impairment);
-    deltas.push(`Impairment ${fmt(o.impairment)}`);
+    deltas.push({ text: `${tr('Impairment')} ${fmt(o.impairment)}`, bad: o.impairment > 0 });
   }
   for (const f of o.addFlags ?? []) if (!s.flags.includes(f)) s.flags.push(f);
   if (o.removeFlags) s.flags = s.flags.filter((f) => !o.removeFlags!.includes(f));
   const actor = ev.ctx.actor;
   if (actor && o.friendship) {
     actor.friendship = clamp(actor.friendship + o.friendship, -100, 100);
-    deltas.push(`${actor.name} ${o.friendship > 0 ? '♥' : '💔'} ${fmt(o.friendship)}`);
+    deltas.push({ text: `${actor.name} ${o.friendship > 0 ? '♥' : '💔'} ${fmt(o.friendship)}`, bad: o.friendship < 0 });
   }
   if (actor && o.romance) actor.romance = clamp(actor.romance + o.romance);
   const newLesson = unlock(s, o.lesson) ? o.lesson : undefined;
@@ -129,4 +130,4 @@ export function applyOutcome(s: GameState, ev: ActiveEvent, o: Outcome): Applied
   return { outcome: o, newLesson, deltas };
 }
 
-const LABEL: Record<string, string> = { physical: 'Physical', appearance: 'Appearance', intelligence: 'Intelligence', eq: 'EQ' };
+const LABEL: Record<string, string> = { physical: tr('Physical'), appearance: tr('Appearance'), intelligence: tr('Intelligence'), eq: tr('EQ') };
