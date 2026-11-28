@@ -8,6 +8,7 @@ import { commitPlan, optionsFor } from './planner';
 import { newGame } from './state';
 import { applyActionSlice } from './tick';
 import { findPath, makeGrid } from '../world/pathfinding';
+import { checkLifeGoals, goalsOnAction, goalsOnLeave, makeDailyGoals } from './goals';
 
 const fresh = () =>
   newGame({ name: 'T', gender: 'female', look: { skin: '#fff', hair: '#000', hairStyle: 'short', shirt: '#f00', pants: '#00f', build: 1 } }, 42);
@@ -151,5 +152,41 @@ describe('pathfinding', () => {
     expect(path[path.length - 1]).toEqual([0, 3]);
     expect(path.length).toBeGreaterThan(1);
     for (const [x, z] of path.slice(0, -1)) expect(Math.abs(x) > 3 || Math.abs(z) > 0.5).toBe(true);
+  });
+});
+
+describe('goals', () => {
+  it('the plan creates one goal per scene plus a social goal, and actions complete them', () => {
+    const s = fresh();
+    const morning = optionsFor(s, 'morning')[0];
+    const gym = optionsFor(s, 'afternoon').find((o) => o.scene === 'gym')!;
+    commitPlan(s, [morning, gym]);
+    expect(s.dailyGoals.map((g) => g.kind)).toEqual(['action', 'action', 'social']);
+    const workout = s.dailyGoals.find((g) => g.actions.includes('workout'))!;
+    const phys = s.player.attrs.physical;
+    expect(goalsOnAction(s, 'workout')).toEqual([]);
+    expect(goalsOnAction(s, 'treadmill').map((g) => g.id)).toEqual([workout.id]);
+    expect(workout.done).toBe(true);
+    expect(s.player.attrs.physical).toBeGreaterThan(phys);
+    expect(s.stars).toBe(1);
+  });
+
+  it('"stay in control" fails if you got drunk at the party', () => {
+    const s = fresh();
+    s.plan = [{ scene: 'party', slot: 'evening', label: 'Party' }];
+    s.dailyGoals = makeDailyGoals(s);
+    const sober = s.dailyGoals.find((g) => g.kind === 'sober');
+    expect(sober).toBeDefined();
+    s.peakImpairment = 45;
+    expect(goalsOnLeave(s, 'party')).toEqual([]);
+    s.peakImpairment = 10;
+    expect(goalsOnLeave(s, 'party')).toHaveLength(1);
+  });
+
+  it('life goals are awarded once', () => {
+    const s = fresh();
+    s.holdings.index = 100;
+    expect(checkLifeGoals(s).map((g) => g.id)).toContain('invest');
+    expect(checkLifeGoals(s).map((g) => g.id)).not.toContain('invest');
   });
 });

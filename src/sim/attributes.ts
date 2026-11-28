@@ -85,5 +85,5 @@ export function legacyScore(s: GameState): number {
   const avg = vals.reduce((x, y) => x + y, 0) / vals.length;
   const balance = Math.min(...vals) / Math.max(1, Math.max(...vals));
   const friends = s.npcs.filter((n) => n.friendship >= 30).length;
-  return Math.round(avg * 6 + balance * 150 + friends * 15 + s.lessons.length * 8 + s.player.age * 2);
+  return Math.round(avg * 6 + balance * 150 + friends * 15 + s.lessons.length * 8 + s.player.age * 2 + s.lifeGoalsDone.length * 40 + s.stars * 3);
 }

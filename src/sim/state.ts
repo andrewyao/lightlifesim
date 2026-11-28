@@ -88,6 +88,10 @@ export function newGame(player: Omit<Person, 'id' | 'age' | 'attrs'>, seed = Dat
     invitations: [],
     wage: 14,
     salary: 0,
+    dailyGoals: [],
+    lifeGoalsDone: [],
+    stars: 0,
+    peakImpairment: 0,
   };
   s.report.moneyBefore = netWorth(s);
   return s;

@@ -2,6 +2,7 @@ import { ITEMS } from '../sim/actions';
 import { assetScore, health, lifespan, mood, netWorth } from '../sim/attributes';
 import { ACCOUNTS, BIG_BUYS, bigBuy, buyItem, invest, payDebt, withdraw, type Account } from '../sim/finance';
 import { LESSONS } from '../sim/lessons';
+import { LIFE_GOALS, nextLifeGoals } from '../sim/goals';
 import { JOBS } from '../sim/life';
 import { NEEDS, type GameState, type Need } from '../sim/types';
 import { $, h, money, toast } from './dom';
@@ -39,7 +40,7 @@ export const ATTR_META = {
   assets: { label: 'Assets', icon: '💰', color: '#6ee7a8' },
 } as const;
 
-type Tab = 'needs' | 'attrs' | 'people' | 'journal' | 'money' | 'buy';
+type Tab = 'goals' | 'needs' | 'attrs' | 'people' | 'journal' | 'money' | 'buy';
 
 export function createHud(s0: () => GameState, on: HudHandlers) {
   const root = $('#hud');
@@ -51,6 +52,11 @@ export function createHud(s0: () => GameState, on: HudHandlers) {
   const clock = h('div', { class: 'clock' });
   const where = h('div', { class: 'where' });
   const queue = h('div', { class: 'queue' });
+  let goalsOpen = true;
+  const goalsList = h('div', { class: 'goal-list' });
+  const goalsHead = h('button', { class: 'goals-head', onclick: () => { goalsOpen = !goalsOpen; goalsBox.classList.toggle('closed', !goalsOpen); } });
+  const goalsBox = h('div', { class: 'goals panel' }, goalsHead, goalsList);
+  let goalsKey = '';
   const cash = h('div', { class: 'cash' });
   const speedBtns = [0, 1, 2, 3].map((n) => h('button', { class: 'speed', 'data-n': n, title: n ? `${n}× speed` : 'Pause', onclick: () => on.setSpeed(n) }, ['⏸', '▶', '▶▶', '▶▶▶'][n]));
   const leaveBtn = h('button', { class: 'leave', onclick: () => on.leave() }, 'Leave ➜');
@@ -59,7 +65,7 @@ export function createHud(s0: () => GameState, on: HudHandlers) {
   const helpBtn = h('button', { class: 'chip', onclick: () => on.help(), title: 'How to play' }, '❓');
 
   root.append(
-    h('div', { class: 'topleft panel' }, where, clock),
+    h('div', { class: 'topleft-col' }, h('div', { class: 'topleft panel' }, where, clock), goalsBox),
     queue,
     h('div', { class: 'topright' }, h('div', { class: 'panel row' }, cash, helpBtn, menuBtn), h('div', { class: 'panel row speeds' }, ...speedBtns), h('div', { class: 'row' }, freeWill, leaveBtn)),
   );
@@ -71,7 +77,7 @@ export function createHud(s0: () => GameState, on: HudHandlers) {
   const drawer = h('div', { class: `drawer panel ${open ? 'open' : ''}` }, handle, h('div', { class: 'drawer-head' }, face, tabs), body);
   root.append(drawer);
 
-  const TABS: [Tab, string][] = [['needs', '❤️ Needs'], ['attrs', '📊 Stats'], ['people', '👥 People'], ['journal', '📓 Journal'], ['money', '💰 Money'], ['buy', '🛋️ Buy']];
+  const TABS: [Tab, string][] = [['goals', '🎯 Goals'], ['needs', '❤️ Needs'], ['attrs', '📊 Stats'], ['people', '👥 People'], ['journal', '📓 Journal'], ['money', '💰 Money'], ['buy', '🛋️ Buy']];
   function renderTabs() {
     tabs.replaceChildren(...TABS.map(([id, label]) => h('button', { class: `tab ${tab === id ? 'on' : ''}`, onclick: () => { tab = id; open = true; drawer.classList.add('open'); renderTabs(); renderBody(); } }, label)));
   }
@@ -85,6 +91,21 @@ export function createHud(s0: () => GameState, on: HudHandlers) {
   function renderBody() {
     const s = s0();
     switch (tab) {
+      case 'goals': {
+        const today = s.dailyGoals;
+        body.replaceChildren(
+          h('p', { class: 'muted' }, 'Your aim: grow all five attributes (💪 ✨ 🧠 💛 💰), make real friends, and avoid the choices that can wreck a life. Balance beats maxing one stat.'),
+          h('h4', null, `Today · ${today.filter((g) => g.done).length}/${today.length} done · ⭐ ${s.stars} total`),
+          h('div', { class: 'goal-list big' }, ...today.map(goalRow)),
+          h('h4', null, `Life goals · ${s.lifeGoalsDone.length}/${LIFE_GOALS.length}`),
+          h('div', { class: 'life-goals' }, ...LIFE_GOALS.map((g) => {
+            const done = s.lifeGoalsDone.includes(g.id);
+            const p = done ? 1 : Math.max(0, Math.min(1, g.progress(s)));
+            return h('div', { class: `life-goal ${done ? 'done' : ''}` }, h('span', null, done ? '🏆' : g.icon), h('div', null, h('b', null, g.text), h('div', { class: 'bar-track thin' }, h('div', { class: 'bar-fill', style: `width:${p * 100}%;background:${done ? '#ffd84d' : '#7ab8ff'}` }))));
+          })),
+        );
+        break;
+      }
       case 'needs': {
         const rows = NEEDS.map((k) => bar(s.needs[k], '', NEED_META[k].label, NEED_META[k].icon));
         if (s.impairment > 1) rows.unshift(bar(s.impairment, '#c77dff', 'Impairment', '🌀'));
@@ -194,6 +215,16 @@ export function createHud(s0: () => GameState, on: HudHandlers) {
       const m = mood(s.needs);
       face.textContent = s.impairment > 40 ? '🥴' : m > 0.75 ? '😄' : m > 0.55 ? '🙂' : m > 0.35 ? '😐' : m > 0.2 ? '😟' : '😫';
       queue.replaceChildren(...info.queue.map((q, i) => h('button', { class: 'qchip', title: `${q.label} (tap to cancel)`, onclick: () => on.cancel(i), style: `--p:${Math.round(q.progress * 100)}%` }, q.icon)));
+      const key = s.dailyGoals.map((g) => `${g.progress}${g.done}`).join('|');
+      if (key !== goalsKey) {
+        goalsKey = key;
+        const done = s.dailyGoals.filter((g) => g.done).length;
+        goalsHead.textContent = `🎯 Today's goals ${done}/${s.dailyGoals.length} ${goalsOpen ? '▾' : '▸'}`;
+        goalsList.replaceChildren(...s.dailyGoals.map(goalRow));
+        const next = nextLifeGoals(s, 1)[0];
+        if (next) goalsList.append(h('div', { class: 'goal life' }, h('span', null, '🏆'), h('span', null, `Next life goal: ${next.text}`)));
+        if (tab === 'goals') renderBody();
+      }
       const now = performance.now();
       if ((tab === 'needs' || tab === 'attrs') && now - lastBody > 400) {
         lastBody = now;
@@ -214,6 +245,14 @@ export function createHud(s0: () => GameState, on: HudHandlers) {
 }
 
 export type Hud = ReturnType<typeof createHud>;
+
+function goalRow(g: GameState['dailyGoals'][number]) {
+  return h('div', { class: `goal ${g.done ? 'done' : ''}` },
+    h('span', { class: 'goal-check' }, g.done ? '✅' : g.icon),
+    h('span', { class: 'goal-text' }, g.text),
+    g.target > 1 && !g.done ? h('span', { class: 'goal-count' }, `${g.progress}/${g.target}`) : '',
+  );
+}
 
 const FLAG_LABEL: Record<string, string> = {
   record: '🚨 Criminal record', teenParent: '👶 Young parent', sti: '🩺 STI', leakedPhoto: '📸 Leaked photo', cheated: '📝 Caught cheating', suspended: '🚫 Suspended', injured: '🩹 Injured', creditCard: '💳 Credit card debt',

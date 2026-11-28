@@ -15,7 +15,12 @@ export function load(): GameState | null {
     const raw = localStorage.getItem(KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as GameState;
-    return s.version === 1 && s.alive ? s : null;
+    if (s.version !== 1 || !s.alive) return null;
+    s.dailyGoals ??= [];
+    s.lifeGoalsDone ??= [];
+    s.stars ??= 0;
+    s.peakImpairment ??= 0;
+    return s;
   } catch {
     return null;
   }

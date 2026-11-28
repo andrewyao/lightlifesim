@@ -85,6 +85,19 @@ export interface PlanPick {
   withNpc?: string;
 }
 
+export interface DailyGoal {
+  id: string;
+  text: string;
+  icon: string;
+  kind: 'action' | 'social' | 'sober';
+  actions: string[];
+  target: number;
+  progress: number;
+  done: boolean;
+  reward: Partial<Attributes>;
+  scene?: SceneId;
+}
+
 export interface LogEntry {
   age: number;
   text: string;
@@ -134,4 +147,9 @@ export interface GameState {
   invitations: { npc: string; scene: SceneId }[];
   wage: number;
   salary: number;
+  dailyGoals: DailyGoal[];
+  lifeGoalsDone: string[];
+  stars: number;
+  /** highest impairment reached in the current scene */
+  peakImpairment: number;
 }

@@ -71,6 +71,7 @@ export class Stage {
   private youTag: HTMLDivElement;
   private ripples: { mesh: THREE.Mesh; age: number }[] = [];
   private steering = false;
+  private goalMarkers: { el: HTMLDivElement; at: THREE.Vector3 }[] = [];
   readonly mobile: boolean;
   onPick: (hit: { kind: 'object'; obj: SceneObject; x: number; y: number } | { kind: 'npc'; id: string; x: number; y: number } | { kind: 'ground'; point: THREE.Vector3 } | { kind: 'self'; x: number; y: number }) => void = () => {};
 
@@ -124,6 +125,7 @@ export class Stage {
   load(built: BuiltScene, player: Person, npcs: Npc[]) {
     if (this.current) this.scene.remove(this.current.root);
     for (const b of this.bubbles) b.el.remove();
+    this.setGoalMarkers([]);
     this.bubbles = [];
     this.actors.clear();
     this.current = built;
@@ -152,7 +154,7 @@ export class Stage {
     avatar.root.userData.actorId = id;
     avatar.root.rotation.y = Math.random() * Math.PI * 2;
     this.current!.root.add(avatar.root);
-    this.actors.set(id, { id, avatar, path: [], pose: 'idle', busyPose: 'busy', speed: id === 'player' ? 2.6 : 1.3, wanderAt: 2 + Math.random() * 6 });
+    this.actors.set(id, { id, avatar, path: [], pose: 'idle', busyPose: 'busy', speed: id === 'player' ? 3.4 : 1.3, wanderAt: 2 + Math.random() * 6 });
     return avatar;
   }
 
@@ -219,6 +221,24 @@ export class Stage {
       ground.z = THREE.MathUtils.clamp(ground.z, -half, half);
       this.ripple(ground);
       this.onPick({ kind: 'ground', point: ground });
+    }
+  }
+
+  /** Floating ⭐ tags over objects that advance one of today's goals. */
+  setGoalMarkers(items: { objectId: string; icon: string }[]) {
+    for (const m of this.goalMarkers) m.el.remove();
+    this.goalMarkers = [];
+    if (!this.current) return;
+    for (const it of items) {
+      const obj = this.current.objects.find((o) => o.id === it.objectId);
+      if (!obj) continue;
+      const box = new THREE.Box3().setFromObject(obj.mesh);
+      const at = new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y + 0.5, (box.min.z + box.max.z) / 2);
+      const el = document.createElement('div');
+      el.className = 'goal-marker';
+      el.textContent = `⭐ ${it.icon}`;
+      this.bubbleLayer.appendChild(el);
+      this.goalMarkers.push({ el, at });
     }
   }
 
@@ -371,6 +391,12 @@ export class Stage {
       if (rp.age > 0.7) rp.mesh.removeFromParent();
     }
     this.ripples = this.ripples.filter((rp) => rp.age <= 0.7);
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    for (const m of this.goalMarkers) {
+      const v = m.at.clone().project(this.camera.cam);
+      const bob = Math.sin(t * 3) * 4;
+      m.el.style.transform = `translate(${rect.left + ((v.x + 1) / 2) * rect.width}px, ${rect.top + ((1 - v.y) / 2) * rect.height + bob}px) translate(-50%, -100%)`;
+    }
     const sp = this.screenOf('player');
     if (sp && !this.youTag.hidden) this.youTag.style.transform = `translate(${sp.x}px, ${sp.y - 34}px) translate(-50%, -100%)`;
     this.marker.rotation.y = t * 1.5;

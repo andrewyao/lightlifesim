@@ -59,6 +59,10 @@ function fixture(impairment: number): GameState {
     invitations: [],
     wage: 12,
     salary: 40000,
+    dailyGoals: [],
+    lifeGoalsDone: [],
+    stars: 0,
+    peakImpairment: 0,
   };
 }
 

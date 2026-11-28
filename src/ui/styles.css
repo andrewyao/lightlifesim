@@ -34,12 +34,31 @@ h4 { margin: 1em 0 0.4em; color: var(--muted); font-weight: 500; }
 .panel { background: var(--panel); backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px) saturate(1.3); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); }
 .row { display: flex; gap: 6px; align-items: center; }
 
-.topleft { position: absolute; top: calc(12px + var(--safe-t)); left: 12px; padding: 10px 14px; min-width: 210px; }
+.topleft-col { position: absolute; top: calc(12px + var(--safe-t)); left: 12px; display: flex; flex-direction: column; gap: 8px; width: 280px; }
+.topleft { padding: 10px 14px; }
+.goals { padding: 8px 12px 10px; }
+.goals-head { font-family: Fredoka, sans-serif; font-weight: 600; font-size: 0.95em; width: 100%; text-align: left; padding: 0 0 4px; }
+.goals.closed .goal-list { display: none; }
+.goal-list { display: flex; flex-direction: column; gap: 4px; }
+.goal { display: flex; align-items: center; gap: 8px; font-size: 0.86em; padding: 4px 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.06); }
+.goal-list.big .goal { font-size: 0.95em; padding: 8px 10px; }
+.goal.done { background: rgba(110, 231, 168, 0.14); color: #c9f7df; }
+.goal.done .goal-text { text-decoration: line-through; opacity: 0.8; }
+.goal.life { background: rgba(255, 216, 77, 0.1); color: #f6e7a8; font-size: 0.78em; }
+.goal-text { flex: 1; }
+.goal-count { font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+.life-goals { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; }
+.life-goal { display: flex; gap: 8px; align-items: center; background: rgba(255, 255, 255, 0.05); padding: 8px 10px; border-radius: 12px; font-size: 0.85em; }
+.life-goal > div { flex: 1; }
+.life-goal.done { background: rgba(255, 216, 77, 0.12); }
+.goal-marker { position: absolute; left: 0; top: 0; background: rgba(255, 216, 77, 0.95); color: #3b2a00; font-weight: 800; font-size: 13px; padding: 2px 8px; border-radius: 99px; box-shadow: 0 0 14px rgba(255, 216, 77, 0.7); white-space: nowrap; }
+.bubble.gain { background: #e9fff4; color: #0f6b44; font-size: 14px; }
+.bubble.gain.neg { background: #ffe9e9; color: #9b2c2c; }
 .where { display: flex; gap: 8px; align-items: center; font-size: 1.1em; }
 .where .pill { background: rgba(124, 243, 192, 0.16); color: var(--accent); padding: 2px 8px; border-radius: 99px; font-size: 0.72em; text-transform: capitalize; }
 .where .left { color: var(--muted); font-size: 0.75em; margin-left: auto; }
 .clock { color: var(--muted); font-size: 0.85em; margin-top: 2px; font-variant-numeric: tabular-nums; }
-.queue { position: absolute; top: calc(84px + var(--safe-t)); left: 12px; display: flex; gap: 6px; }
+.queue { position: absolute; top: calc(12px + var(--safe-t)); left: 50%; translate: -50% 0; display: flex; gap: 6px; }
 .qchip { width: 46px; height: 46px; border-radius: 14px; font-size: 22px; background: conic-gradient(var(--accent) var(--p), rgba(24, 30, 58, 0.85) 0); border: 2px solid rgba(255, 255, 255, 0.2); position: relative; }
 .qchip::after { content: ''; position: absolute; inset: 3px; border-radius: 10px; background: rgba(24, 30, 58, 0.9); z-index: -0; }
 .qchip { isolation: isolate; }
@@ -183,6 +202,10 @@ h4 { margin: 1em 0 0.4em; color: var(--muted); font-weight: 500; }
 .plan-card-wrap { width: min(1100px, 100%); }
 .plan-head { text-align: center; }
 .plan-head h2 { margin-bottom: 0; }
+.aim { margin: 10px auto 6px; max-width: 640px; color: #ffe9a8; font-weight: 700; font-size: 0.92em; }
+.aim-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.center { text-align: center; }
+.summary .goal-list { margin: 12px 0 4px; }
 .plan-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 14px; }
 .plan-col { display: flex; flex-direction: column; gap: 8px; }
 .plan-col h3 { margin: 0; font-size: 1em; color: var(--muted); font-weight: 500; }
@@ -215,20 +238,24 @@ h4 { margin: 1em 0 0.4em; color: var(--muted); font-weight: 500; }
 
 .you-tag { position: absolute; left: 0; top: 0; background: linear-gradient(135deg, #ffe58a, #ffc23d); color: #3b2a00; font-family: Fredoka, sans-serif; font-weight: 700; font-size: 13px; padding: 3px 10px; border-radius: 99px; white-space: nowrap; box-shadow: 0 4px 14px rgba(255, 194, 61, 0.5); }
 .face { cursor: pointer; }
-.hint { position: fixed; left: 12px; top: calc(140px + var(--safe-t)); z-index: 25; width: min(440px, calc(100vw - 24px)); padding: 14px 16px; animation: pop 0.3s; }
+.hint { position: fixed; right: 12px; top: calc(190px + var(--safe-t)); z-index: 25; width: min(440px, calc(100vw - 24px)); padding: 14px 16px; animation: pop 0.3s; }
 .hint ul { margin: 8px 0 10px; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 0.92em; }
 .hint-you { color: #ffd84d; font-size: 1.1em; }
 
 @media (max-width: 700px) {
   #toasts { top: calc(140px + var(--safe-t)); }
-  .hint { top: auto; left: 50%; translate: -50% 0; bottom: calc(84px + var(--safe-b)); }
-  .topleft { min-width: 0; padding: 7px 10px; left: 8px; top: calc(8px + var(--safe-t)); max-width: 54vw; }
+  .hint { top: auto; right: auto; left: 50%; translate: -50% 0; bottom: calc(84px + var(--safe-b)); }
+  .topleft-col { left: 8px; top: calc(8px + var(--safe-t)); width: 56vw; gap: 6px; }
+  .topleft { padding: 7px 10px; }
+  .goals { padding: 6px 8px; }
+  .goals-head { font-size: 0.82em; }
+  .goal { font-size: 0.74em; padding: 3px 6px; }
   .where { font-size: 0.95em; flex-wrap: wrap; gap: 4px; }
   .where .left { margin-left: 0; }
   .clock { font-size: 0.74em; }
   .topright { right: 8px; top: calc(8px + var(--safe-t)); }
   .speed { width: 32px; height: 30px; }
-  .queue { top: calc(76px + var(--safe-t)); left: 8px; }
+  .queue { top: auto; bottom: calc(84px + var(--safe-b)); }
   .qchip { width: 40px; height: 40px; font-size: 19px; }
   .drawer { bottom: 0; width: 100vw; border-radius: 22px 22px 0 0; padding-bottom: calc(10px + var(--safe-b)); }
   .drawer.open { max-height: 58vh; }

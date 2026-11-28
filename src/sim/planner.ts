@@ -1,3 +1,4 @@
+import { makeDailyGoals } from './goals';
 import { isWeekend } from './life';
 import { npcById } from './state';
 import type { GameState, PlanPick, SceneId, Slot } from './types';
@@ -85,6 +86,7 @@ export function commitPlan(s: GameState, picks: PlanOption[]) {
   s.plan = picks.map(({ scene, slot, label, withNpc }) => ({ scene, slot, label, withNpc }));
   s.pickIndex = 0;
   s.invitations = [];
+  s.dailyGoals = makeDailyGoals(s);
   if (picks.some((p) => p.slot === 'morning' && p.label.startsWith('Skip'))) {
     const skips = (s.firedEventsEver.skipSchool = (s.firedEventsEver.skipSchool ?? 0) + 1);
     s.gpa = Math.max(0, s.gpa - 0.15);

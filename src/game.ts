@@ -8,7 +8,8 @@ import { load, save } from './sim/save';
 import { mentorTip, socialOptions, doSocial, SOCIAL } from './sim/social';
 import { newGame, npcById } from './sim/state';
 import { applyActionSlice, payForAction, tickNeeds } from './sim/tick';
-import { NEEDS, type GameState, type Need, type Npc, type SceneId } from './sim/types';
+import { checkLifeGoals, goalsOnAction, goalsOnLeave, goalsOnSocial } from './sim/goals';
+import { ATTRS, NEEDS, type Attr, type DailyGoal, type GameState, type Need, type Npc, type SceneId } from './sim/types';
 import { $, toast } from './ui/dom';
 import { clearOverlay, showEvent, showOutcome } from './ui/eventCard';
 import { createHud, type Hud } from './ui/hud';
@@ -20,7 +21,7 @@ import type { BuiltScene, SceneObject } from './world/scenes/types';
 import { Stage } from './world/stage';
 
 /** Game minutes per real second at 1× speed. */
-const MIN_PER_SEC = 2;
+const MIN_PER_SEC = 5;
 
 type Job =
   | { kind: 'object'; obj: SceneObject; action: ActionDef }
@@ -31,6 +32,7 @@ interface Running {
   job: Job;
   phase: 'walking' | 'doing';
   done: number;
+  before?: Record<Attr, number>;
 }
 
 export class Game {
@@ -48,6 +50,7 @@ export class Game {
   private last = performance.now();
   private t = 0;
   private keys = new Set<string>();
+  private lastEventAt = -999;
 
   constructor() {
     this.stage = new Stage($('#viewport'), $('#bubbles'));
@@ -124,6 +127,8 @@ export class Game {
     s.clock = SLOT_START[pick.slot];
     s.sceneMinutesLeft = SCENE_MINUTES;
     s.sceneEventsFired = [];
+    s.peakImpairment = s.impairment;
+    this.lastEventAt = s.clock - 30;
     this.queue = [];
     this.running = null;
     this.idleMinutes = 0;
@@ -133,6 +138,7 @@ export class Game {
     this.stage.load(built, s.player, this.present);
     this.stage.camera.resetView();
     this.stage.camera.focus(built.spawn.clone().multiplyScalar(0.75));
+    this.refreshGoalMarkers();
     this.mode = 'scene';
     this.hud!.show();
     this.hud!.refreshBody();
@@ -261,6 +267,7 @@ export class Game {
         return this.finish(true);
       }
       this.running.phase = 'doing';
+      this.running.before = { ...this.s.player.attrs };
       const pose = job.kind === 'object' && ['dance'].includes(job.action.id) ? 'dance' : job.kind === 'object' && ['nap', 'sitBench', 'watchTv', 'videoGames', 'mingle'].includes(job.action.id) ? 'idle' : job.kind === 'social' ? 'idle' : 'busy';
       this.stage.setPose('player', pose);
       if (job.kind === 'social') {
@@ -283,6 +290,8 @@ export class Game {
     const s = this.s;
     if (r.job.kind === 'object') {
       const a = r.job.action;
+      if (r.before) this.showGains(r.before);
+      this.celebrate(goalsOnAction(s, a.id));
       if (a.id === 'takeTest' || a.id === 'attendClass') s.gpa = Math.min(4, s.gpa + (s.player.attrs.intelligence - 45) / 600);
       const ev = a.triggers ? afterAction(s, this.scene!.id, a.id, this.present) : null;
       if (ev) this.openEvent(ev);
@@ -290,6 +299,7 @@ export class Game {
       const res = doSocial(s, r.job.npc, r.job.social);
       this.stage.bubble(r.job.npc.id, res.good ? '😊' : '😕', 1600);
       toast(res.text, res.good ? 'good' : 'bad', 2600);
+      this.celebrate(goalsOnSocial(s, res.good));
       if (res.lesson && s.report.lessons.includes(res.lesson)) toast(`📓 Lesson unlocked`, 'lesson', 2000);
     }
   }
@@ -304,6 +314,7 @@ export class Game {
 
   private openEvent(ev: ActiveEvent) {
     this.event = ev;
+    this.lastEventAt = this.s.clock;
     closeRadial();
     if (ev.ctx.actor && this.present.includes(ev.ctx.actor)) this.stage.approach(ev.ctx.actor.id, 'player');
     if (!ev.choices.length) {
@@ -330,6 +341,7 @@ export class Game {
     if (this.mode !== 'scene' || this.event) return;
     closeRadial();
     const s = this.s;
+    if (this.scene) this.celebrate(goalsOnLeave(s, this.scene.id));
     s.pickIndex += 1;
     save(s);
     if (s.pickIndex < s.plan.length) return this.enterScene();
@@ -339,6 +351,35 @@ export class Game {
     save(s);
     if (!alive) return this.gameOver();
     summaryScreen(s, () => this.plan());
+  }
+
+  /** "+1.6 🧠  +0.5 ✨" over the player when an action finishes. */
+  private showGains(before: Record<Attr, number>) {
+    const icons: Record<Attr, string> = { physical: '💪', appearance: '✨', intelligence: '🧠', eq: '💛' };
+    const parts = ATTRS.map((k) => [k, this.s.player.attrs[k] - before[k]] as const)
+      .filter(([, d]) => Math.abs(d) >= 0.05)
+      .map(([k, d]) => `${d > 0 ? '+' : ''}${d.toFixed(1)} ${icons[k]}`);
+    if (parts.length) this.stage.bubble('player', parts.join('  '), 2200, parts.some((p) => p.startsWith('-')) && !parts.some((p) => p.startsWith('+')) ? 'gain neg' : 'gain');
+  }
+
+  private celebrate(goals: DailyGoal[]) {
+    for (const g of goals) {
+      const reward = Object.entries(g.reward).map(([k, v]) => `+${v} ${({ physical: '💪', appearance: '✨', intelligence: '🧠', eq: '💛' } as Record<string, string>)[k]}`).join(' ');
+      toast(`✅ Goal complete: ${g.text}  ${reward} ⭐`, 'good', 3400);
+    }
+    for (const lg of checkLifeGoals(this.s)) toast(`🏆 Life goal achieved: ${lg.text}!`, 'lesson', 4200);
+    if (goals.length) this.refreshGoalMarkers();
+  }
+
+  private refreshGoalMarkers() {
+    if (!this.scene) return;
+    const open = this.s.dailyGoals.filter((g) => !g.done && g.kind === 'action');
+    const marks: { objectId: string; icon: string }[] = [];
+    for (const o of this.scene.objects) {
+      const g = open.find((goal) => goal.actions.some((a) => o.actions.includes(a)));
+      if (g) marks.push({ objectId: o.id, icon: g.icon });
+    }
+    this.stage.setGoalMarkers(marks);
   }
 
   private gameOver() {
@@ -355,6 +396,7 @@ export class Game {
       this.queue = [];
       this.running = null;
       this.stage.load(built, this.s.player, this.present);
+      this.refreshGoalMarkers();
     }
   }
 
@@ -426,7 +468,7 @@ export class Game {
         this.autonomy();
       }
     }
-    if (!this.event && this.scene) {
+    if (!this.event && this.scene && s.clock - this.lastEventAt > 45) {
       const ev = rollRandom(s, this.scene.id, this.present, minutes);
       if (ev) this.openEvent(ev);
     }

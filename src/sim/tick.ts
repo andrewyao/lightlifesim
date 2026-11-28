@@ -10,6 +10,7 @@ export function tickNeeds(s: GameState, minutes: number) {
   for (const k of Object.keys(DECAY_PER_MIN) as (keyof Needs)[]) d[k] = -DECAY_PER_MIN[k] * minutes;
   applyNeeds(s, d);
   s.impairment = clamp(s.impairment - 0.08 * minutes);
+  s.peakImpairment = Math.max(s.peakImpairment, s.impairment);
   s.clock += minutes;
 }
 

@@ -67,7 +67,7 @@ function choose(s: GameState, scene: SceneId, trigger: GameEvent['trigger'], pre
 
 /** About 1.3 random events per full scene, more at parties and bars. */
 export function rollRandom(s: GameState, scene: SceneId, present: Npc[], minutes: number): ActiveEvent | null {
-  const perScene = scene === 'party' || scene === 'pub' ? 2.2 : scene === 'home' ? 0.5 : 1.1;
+  const perScene = scene === 'party' || scene === 'pub' ? 2.6 : scene === 'home' ? 0.8 : 1.5;
   if (s.sceneEventsFired.length >= 3) return null;
   if (rng(s) > (perScene / 180) * minutes) return null;
   return choose(s, scene, 'random', present);
