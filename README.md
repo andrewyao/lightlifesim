@@ -49,4 +49,6 @@ npm test
 npm run build   # static site in dist/, with a PWA manifest and service worker
 ```
 
+It's live at https://andrewyao.app/life/. To publish a new version, run `scripts/deploy-web.sh`. It tests, builds and copies the game into `../andrewyao-app/public/life`. Then commit and push that repo, and its Cloudflare Worker deploys on push.
+
 Installing it to a phone's home screen and playing offline needs HTTPS. Host `dist/` on any static host, such as GitHub Pages, Netlify or Vercel.
