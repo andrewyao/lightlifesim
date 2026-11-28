@@ -26,6 +26,15 @@ export function withdraw(s: GameState, acct: Account, amount: number): boolean {
   return true;
 }
 
+/** Pay from cash first, then savings. Returns false (and charges nothing) if both together fall short. */
+export function spend(s: GameState, amount: number): boolean {
+  if (s.money + s.holdings.savings < amount) return false;
+  const fromCash = Math.min(s.money, amount);
+  s.money -= fromCash;
+  s.holdings.savings -= amount - fromCash;
+  return true;
+}
+
 export function payDebt(s: GameState): boolean {
   const pay = Math.min(s.money, s.holdings.debt);
   if (pay <= 0) return false;

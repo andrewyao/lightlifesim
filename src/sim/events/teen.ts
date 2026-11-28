@@ -1,3 +1,4 @@
+import { giveRaise } from '../life';
 import { clamp } from '../attributes';
 import type { GameEvent } from './types';
 
@@ -936,7 +937,7 @@ export const TEEN_EVENTS: GameEvent[] = [
         tone: 'safe',
         resolve: (c) => {
           if (!c.check('eq', 45)) return { text: '"Not yet, but keep this up and we\'ll revisit in three months." Now you know exactly what to work on.', attrs: { eq: 2 }, lesson: 'negotiation', tone: 'neutral' };
-          c.s.wage = Math.round(c.s.wage * 110) / 100;
+          giveRaise(c.s, 0.1);
           return { text: '"Honestly, you\'re right." A 10% raise starting next paycheck, plus a little back pay.', money: 60, attrs: { eq: 2 }, lesson: 'negotiation', tone: 'good' };
         },
       },
@@ -945,7 +946,7 @@ export const TEEN_EVENTS: GameEvent[] = [
         tone: 'risky',
         resolve: (c) => {
           if (c.bad(0.5)) return { text: '"Then I guess this is your two weeks\' notice." Oops.', needs: { fun: -15 }, attrs: { eq: -1 }, leave: true, lesson: 'negotiation', tone: 'bad' };
-          c.s.wage = Math.round(c.s.wage * 105) / 100;
+          giveRaise(c.s, 0.05);
           return { text: 'They cave, grudgingly, with a small raise. You lost a lot of goodwill getting it.', lesson: 'luck', tone: 'neutral' };
         },
       },

@@ -94,8 +94,12 @@ export function applyOutcome(s: GameState, ev: ActiveEvent, o: Outcome): Applied
   const deltas: string[] = [];
   const fmt = (n: number) => (n > 0 ? `+${Math.round(n * 10) / 10}` : `${Math.round(n * 10) / 10}`);
   if (o.attrs) {
+    const before = { ...s.player.attrs };
     applyAttrs(s, o.attrs);
-    for (const [k, v] of Object.entries(o.attrs)) if (v) deltas.push(`${LABEL[k] ?? k} ${fmt(v)}`);
+    for (const k of Object.keys(o.attrs) as Attr[]) {
+      const d = s.player.attrs[k] - before[k];
+      if (Math.abs(d) >= 0.05) deltas.push(`${LABEL[k] ?? k} ${fmt(d)}`);
+    }
   }
   if (o.needs) applyNeeds(s, o.needs);
   if (o.money) {
@@ -107,6 +111,7 @@ export function applyOutcome(s: GameState, ev: ActiveEvent, o: Outcome): Applied
   }
   if (o.impairment) {
     s.impairment = clamp(s.impairment + o.impairment);
+    s.peakImpairment = Math.max(s.peakImpairment, s.impairment);
     deltas.push(`Impairment ${fmt(o.impairment)}`);
   }
   for (const f of o.addFlags ?? []) if (!s.flags.includes(f)) s.flags.push(f);

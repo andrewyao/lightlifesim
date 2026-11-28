@@ -4,6 +4,11 @@ import type { SceneObject } from './scenes/types';
 
 const matCache = new Map<string, THREE.MeshStandardMaterial>();
 
+export function isCachedMaterial(m: THREE.Material): boolean {
+  for (const c of matCache.values()) if (c === m) return true;
+  return false;
+}
+
 export function mat(color: string | number, opts: { rough?: number; metal?: number; emissive?: string | number; ei?: number } = {}) {
   const key = `${color}|${opts.rough ?? 0.8}|${opts.metal ?? 0}|${opts.emissive ?? ''}|${opts.ei ?? 0}`;
   let m = matCache.get(key);

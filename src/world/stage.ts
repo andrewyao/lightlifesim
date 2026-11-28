@@ -5,6 +5,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { SimCamera } from './camera';
+import { isCachedMaterial } from './kit';
 import { createAvatar, type Avatar, type Pose } from './avatar';
 import { findPath, isBlocked, makeGrid, steerDir, type Grid } from './pathfinding';
 import type { BuiltScene, Lighting, SceneObject } from './scenes/types';
@@ -50,6 +51,16 @@ export interface Bubble {
   el: HTMLDivElement;
   actorId: string;
   until: number;
+}
+
+/** Free GPU buffers of a scene we're leaving. Shared kit materials are cached and reused, so they stay. */
+function disposeTree(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    m.geometry?.dispose();
+    for (const mt of Array.isArray(m.material) ? m.material : [m.material]) if (mt && !isCachedMaterial(mt)) mt.dispose();
+  });
 }
 
 export class Stage {
@@ -123,7 +134,12 @@ export class Stage {
   }
 
   load(built: BuiltScene, player: Person, npcs: Npc[]) {
-    if (this.current) this.scene.remove(this.current.root);
+    if (this.current) {
+      this.scene.remove(this.current.root);
+      this.ring.removeFromParent();
+      this.marker.removeFromParent();
+      disposeTree(this.current.root);
+    }
     for (const b of this.bubbles) b.el.remove();
     this.setGoalMarkers([]);
     this.bubbles = [];
@@ -294,6 +310,13 @@ export class Stage {
     a.face = face;
     a.onArrive = onArrive;
     a.pose = 'walk';
+    if (!a.path.length) {
+      a.pose = 'idle';
+      a.onArrive = undefined;
+      if (face) this.faceTo(id, face);
+      onArrive?.();
+      return;
+    }
     if (id === 'player') this.camera.follow = a.avatar.root.position;
   }
 
@@ -397,7 +420,11 @@ export class Stage {
       rp.age += dt;
       rp.mesh.scale.setScalar(1 + rp.age * 3);
       (rp.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - rp.age / 0.7);
-      if (rp.age > 0.7) rp.mesh.removeFromParent();
+      if (rp.age > 0.7) {
+        rp.mesh.removeFromParent();
+        rp.mesh.geometry.dispose();
+        (rp.mesh.material as THREE.Material).dispose();
+      }
     }
     this.ripples = this.ripples.filter((rp) => rp.age <= 0.7);
     const rect = this.renderer.domElement.getBoundingClientRect();

@@ -5,9 +5,9 @@ const SHOW_TIMES = 3;
 
 /** A coach card explaining "which one is me" and how to move. It shows on the first few scenes and can be reopened from the ❓ button. */
 export function showControlsHint(mobile: boolean, force = false) {
-  const seen = Number(localStorage.getItem(KEY) ?? 0);
+  const seen = Number(read() ?? 0);
   if (!force && seen >= SHOW_TIMES) return;
-  if (!force) localStorage.setItem(KEY, String(seen + 1));
+  if (!force) write(String(seen + 1));
   document.querySelector('.hint')?.remove();
   const close = () => card.remove();
   const card = h('div', { class: 'hint panel' },
@@ -18,8 +18,24 @@ export function showControlsHint(mobile: boolean, force = false) {
       h('li', null, '💬 ', mobile ? 'Tap' : 'Click', ' people and objects to see what you can do.'),
       h('li', null, '🎥 ', mobile ? 'Drag to look around, pinch to zoom, twist with two fingers to rotate.' : 'Drag to look around, scroll to zoom, Q / E or right-drag to rotate.'),
     ),
-    h('button', { class: 'btn primary sm', onclick: () => { localStorage.setItem(KEY, String(SHOW_TIMES)); close(); } }, 'Got it'),
+    h('button', { class: 'btn primary sm', onclick: () => { write(String(SHOW_TIMES)); close(); } }, 'Got it'),
   );
   document.body.append(card);
   setTimeout(close, 14000);
+}
+
+function read(): string | null {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
+}
+
+function write(v: string) {
+  try {
+    localStorage.setItem(KEY, v);
+  } catch {
+    /* storage blocked: the hint just shows every time */
+  }
 }

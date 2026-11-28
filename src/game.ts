@@ -8,6 +8,7 @@ import { load, save } from './sim/save';
 import { mentorTip, socialOptions, doSocial, SOCIAL } from './sim/social';
 import { newGame, npcById } from './sim/state';
 import { applyActionSlice, payForAction, tickNeeds } from './sim/tick';
+import { clamp } from './sim/attributes';
 import { checkLifeGoals, goalsOnAction, goalsOnLeave, goalsOnSocial } from './sim/goals';
 import { ATTRS, NEEDS, type Attr, type DailyGoal, type GameState, type Need, type Npc, type SceneId } from './sim/types';
 import { $, toast } from './ui/dom';
@@ -132,7 +133,7 @@ export class Game {
     s.peakImpairment = s.impairment;
     this.lastEventAt = s.clock - 30;
     this.queue = [];
-    this.running = null;
+    this.dropRunning();
     this.idleMinutes = 0;
     const built = SCENES[pick.scene]({ ownedItems: s.ownedItems, age: s.player.age });
     this.scene = built;
@@ -229,7 +230,7 @@ export class Game {
       this.queue = [];
       if (this.running) {
         this.stage.stop('player');
-        this.running = null;
+        this.dropRunning();
       }
     }
     if (this.queue.length >= 5) return toast('Queue is full', 'neutral', 1200);
@@ -241,6 +242,16 @@ export class Game {
     const o = this.scene?.objects.find((x) => x.actions.includes(a.id));
     if (o) this.enqueue({ kind: 'object', obj: o, action: a });
     else this.enqueue({ kind: 'object', obj: { id: 'self', label: 'Self', actions: [], mesh: new THREE.Group(), footprint: { x: 0, z: 0, w: 0, d: 0 }, use: this.stage.playerPos().clone(), face: this.stage.playerPos().clone().add(new THREE.Vector3(0, 0, 1)) }, action: a });
+  }
+
+  /** Abandon the current action, refunding the unused share of anything it cost. */
+  private dropRunning() {
+    const r = this.running;
+    this.running = null;
+    if (r?.phase === 'doing' && r.job.kind === 'object' && (r.job.action.money ?? 0) < 0) {
+      const unused = 1 - r.done / r.job.action.minutes;
+      this.s.money += -r.job.action.money! * unused;
+    }
   }
 
   /** Keyboard movement takes over from any walk in progress; queued actions wait. */
@@ -255,7 +266,7 @@ export class Game {
   private cancel(i: number) {
     if (i === 0 && this.running) {
       this.stage.stop('player');
-      this.running = null;
+      this.dropRunning();
       this.queue.shift();
     } else this.queue.splice(i, 1);
   }
@@ -297,7 +308,8 @@ export class Game {
       const a = r.job.action;
       if (r.before) this.showGains(r.before);
       this.celebrate(goalsOnAction(s, a.id));
-      if (a.id === 'takeTest' || a.id === 'attendClass') s.gpa = Math.min(4, s.gpa + (s.player.attrs.intelligence - 45) / 600);
+      // GPA drifts toward what your intelligence earns (Int 40 ≈ 2.5, Int 80 ≈ 3.5).
+      if (a.id === 'takeTest' || a.id === 'attendClass') s.gpa = clamp(s.gpa + (1.5 + s.player.attrs.intelligence / 40 - s.gpa) * 0.04, 0, 4);
       const ev = a.triggers ? afterAction(s, this.scene!.id, a.id, this.present) : null;
       if (ev) this.openEvent(ev);
     } else if (r.job.kind === 'social') {
@@ -346,6 +358,7 @@ export class Game {
     if (this.mode !== 'scene' || this.event) return;
     closeRadial();
     const s = this.s;
+    this.dropRunning();
     if (this.scene) this.celebrate(goalsOnLeave(s, this.scene.id));
     s.pickIndex += 1;
     save(s);
@@ -432,7 +445,7 @@ export class Game {
       const built = SCENES.home({ ownedItems: this.s.ownedItems, age: this.s.player.age });
       this.scene = built;
       this.queue = [];
-      this.running = null;
+      this.dropRunning();
       this.stage.load(built, this.s.player, this.present);
       this.refreshGoalMarkers();
     }
