@@ -96,23 +96,11 @@ export class Game {
 
   private begin(s: GameState) {
     this.s = s;
-    this.hud = createHud(() => this.s, {
-      setSpeed: (n) => this.setSpeed(n),
+    this.hud = createHud({
       leave: () => this.leaveScene(),
       cancel: (i) => this.cancel(i),
-      toggleFreeWill: () => (this.s.freeWill = !this.s.freeWill),
-      changed: () => this.onShopChange(),
       goal: (id) => this.doGoal(id),
-      save: () => this.saveNow(),
-      help: () => this.tour(true),
-      findMe: () => this.stage.camera.focus(this.stage.playerPos()),
-      quit: () => {
-        this.saveNow();
-        toast(tr("Game saved"), 'good');
-        this.title();
-      },
     });
-    this.hud.init();
     this.hud.hide();
     this.relabelPlan();
     if (s.plan.length && s.pickIndex < s.plan.length) this.enterScene(s.midScene);
@@ -126,12 +114,6 @@ export class Game {
     runTour(this.stage.mobile, { force, onStart: () => this.setSpeed(0), onEnd: () => this.setSpeed(was || 1) });
   }
 
-  /** Save mid-scene without losing progress: the running action is refunded, the scene resumes on load. */
-  private saveNow() {
-    this.dropRunning();
-    this.queue = [];
-    save(this.s);
-  }
 
   /** Plan labels are saved already translated; rebuild them so a language switch applies to today's plan too. */
   private relabelPlan() {
@@ -148,6 +130,13 @@ export class Game {
     plannerScreen(this.s, () => {
       clearOverlay();
       this.enterScene();
+    }, {
+      save: () => save(this.s),
+      quit: () => {
+        save(this.s);
+        toast(tr('Game saved'), 'good');
+        this.title();
+      },
     });
   }
 
@@ -174,7 +163,6 @@ export class Game {
     this.refreshGoalMarkers();
     this.mode = 'scene';
     this.hud!.show();
-    this.hud!.refreshBody();
     toast(pick.withNpc || pick.label !== built.title ? `${built.title} · ${pick.label}` : built.title, 'neutral', 2200);
     if (pick.withNpc) {
       const n = npcById(s, pick.withNpc);
@@ -471,16 +459,6 @@ export class Game {
     endScreen(this.s, () => this.create());
   }
 
-  private onShopChange() {
-    if (this.scene?.id === 'home') {
-      const built = SCENES.home({ ownedItems: this.s.ownedItems, age: this.s.player.age });
-      this.scene = built;
-      this.queue = [];
-      this.dropRunning();
-      this.stage.load(built, this.s.player, this.present);
-      this.refreshGoalMarkers();
-    }
-  }
 
   /** Free will: when idle, satisfy the lowest need with the best object in the scene. */
   private autonomy() {

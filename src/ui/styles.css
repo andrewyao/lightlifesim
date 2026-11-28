@@ -383,3 +383,36 @@ h4 { margin: 1em 0 0.4em; color: var(--muted); font-weight: 500; }
 .tour-card p { margin: 6px 0 12px; color: #e8e6ff; font-size: 0.92em; line-height: 1.45; }
 .tour-step { font-size: 0.72em; color: var(--accent); font-weight: 800; letter-spacing: 0.06em; }
 .tour-btns { display: flex; gap: 6px; justify-content: flex-end; }
+
+/* ---- Minimal scene screen: time left, goals, Leave ---- */
+.topleft-col { width: 330px; }
+.scene-panel .goals-head { font-family: Fredoka, var(--cjk); font-weight: 600; font-size: 1em; margin: 2px 0 8px; display: block; padding: 0; }
+.scene-panel.all-done { border-color: rgba(255, 216, 77, 0.7); }
+.scene-panel.pulse { animation: goalPulse 1.2s ease-out; }
+.timer-text { font-size: 1.3em; }
+.goal-list.big { gap: 8px; }
+.goal-big { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 54px; padding: 10px 12px; border-radius: 14px; text-align: left; background: rgba(124, 243, 192, 0.12); border: 1px solid rgba(124, 243, 192, 0.35); font-weight: 700; font-size: 1em; transition: transform 0.12s, background 0.2s; }
+.goal-big:hover { background: rgba(124, 243, 192, 0.22); }
+.goal-big:active { transform: scale(0.97); }
+.gb-icon { font-size: 1.5em; }
+.gb-text { flex: 1; line-height: 1.25; }
+.gb-count { color: var(--accent); font-variant-numeric: tabular-nums; }
+.gb-go { background: var(--accent); color: #12352a; padding: 5px 10px; border-radius: 99px; font-size: 0.8em; font-weight: 800; white-space: nowrap; }
+.goals-later { margin-top: 8px; color: var(--muted); font-size: 0.82em; }
+.goals-later:empty { display: none; }
+.topright .leave { font-size: 1.05em; padding: 12px 18px; }
+.plan-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.life-modal { z-index: 45; }
+.life-card { width: min(720px, 100%); }
+.life-head { display: flex; align-items: center; justify-content: space-between; }
+.life-head h2 { margin: 0; }
+.life-card .tabs { margin: 10px 0 6px; flex-wrap: wrap; }
+.life-card .tabbody { max-height: none; padding: 4px 0; }
+@media (max-width: 700px) {
+  .topleft-col { left: 8px; right: 8px; width: auto; }
+  .timer-text { font-size: 1.1em; }
+  .goal-big { min-height: 50px; padding: 8px 10px; font-size: 0.92em; }
+  .topright { top: auto; bottom: calc(16px + var(--safe-b)); right: 12px; }
+  .queue { bottom: calc(20px + var(--safe-b)); }
+  .plan-tools .btn.sm { padding: 6px 9px; }
+}

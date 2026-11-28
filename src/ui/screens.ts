@@ -7,7 +7,8 @@ import { EYES, HAIRS, HAIR_STYLES, PANTS, SHIRTS, SKINS } from '../sim/state';
 import { ATTRS, type GameState, type Gender, type Look, type Slot } from '../sim/types';
 import { attrLabel, hairStyleLabel, sceneLabel } from '../i18n/labels';
 import { makeDailyGoals } from '../sim/goals';
-import { languageSegment } from './language';
+import { languageButtons, languageSegment } from './language';
+import { openLifePanel } from './lifePanel';
 import { createAvatar } from '../world/avatar';
 import { ATTR_META } from './hud';
 import { $, h, money } from './dom';
@@ -128,7 +129,7 @@ export function creatorScreen(onDone: (p: { name: string; gender: Gender; look: 
   );
 }
 
-export function plannerScreen(s: GameState, onDone: () => void) {
+export function plannerScreen(s: GameState, onDone: () => void, menu: { save(): void; quit(): void }) {
   const slots = slotsToday(s);
   // Pre-pick each part of the day to shore up the weakest attribute; the player can change any of them.
   const suggested = suggestPicks(s, slots);
@@ -194,6 +195,11 @@ export function plannerScreen(s: GameState, onDone: () => void) {
   overlay().replaceChildren(
     h('div', { class: 'scrim planner' },
       h('div', { class: 'card plan-card-wrap' },
+        h('div', { class: 'plan-tools' },
+          h('button', { class: 'btn sm', onclick: () => openLifePanel(s) }, tr('📊 My life')),
+          languageButtons(menu.save),
+          h('button', { class: 'btn sm ghost', onclick: menu.quit }, tr('💾 Save & quit')),
+        ),
         h('div', { class: 'plan-head' },
           h('h2', null, tr("Day {day} · {v}", { day: s.day, v: weekday ? tr('School day') : tr('Weekend') })),
           h('span', { class: 'muted' }, tr("Age {floor} · {money} · Pick one plan for each part of the day", { floor: Math.floor(s.player.age), money: money(s.money) })),

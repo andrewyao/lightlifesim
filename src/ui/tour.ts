@@ -16,10 +16,9 @@ function steps(mobile: boolean): Step[] {
   return [
     { target: '.you-tag', beside: true, title: tr('This is you'), text: tr('Look for the gold arrow and your name tag. Everyone else is a classmate or a stranger.') },
     { title: tr('Moving around'), text: mobile ? tr('Tap the floor to walk there. Tap people and objects to see what you can do.') : tr('Click the floor to walk there, or use WASD / arrow keys. Click people and objects to see what you can do.') },
-    { target: '.goals-btn', title: tr("Today's goals"), text: tr('Your goals for the day, and how many are done. Tap to see them, then tap a goal to go do it. ⭐ marks the things that help.') },
+    { target: '.goal-list', title: tr("Today's goals"), text: tr('Tap a goal and your character goes to do it. The count shows how many are left today. ⭐ marks the things that help.') },
     { target: '.scene-timer', title: tr('Every place has a timer'), text: tr('When it runs out you move on to the next part of the day, so finish this place’s goals first.') },
-    { target: '.leave', title: tr('Done early?'), text: tr('Leave to go to the next part of your day.') },
-    { target: '.menu-btn', title: tr('Menu'), text: tr('Language, help, free will and saving live here. Have a great first day!') },
+    { target: '.leave', title: tr('Done early?'), text: tr('Leave to go to the next part of your day. Your stats, money and journal are under 📊 My life when you plan each day. Have a great first day!') },
   ];
 }
 
