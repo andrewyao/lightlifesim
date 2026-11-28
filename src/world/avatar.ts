@@ -13,6 +13,10 @@ export interface Avatar {
   head(): THREE.Vector3;
 }
 
+function shade(hex: string, k: number) {
+  return `#${new THREE.Color(hex).multiplyScalar(k).getHexString()}`;
+}
+
 function capsule(r: number, len: number, color: string) {
   const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 6, 12), mat(color, { rough: 0.7 }));
   m.castShadow = true;
@@ -54,15 +58,17 @@ export function createAvatar(look: Look, gender: Gender, hero = false): Avatar {
       shoe.position.set(0, -0.82, 0.05);
       leg.add(shoe);
     }
+    // Body shape differs by gender: broader shoulders vs. a narrower waist and wider hips.
+    const female = g === 'female';
     const torso = capsule(0.25 * b, 0.42, l.shirt);
     torso.position.y = 1.18;
-    torso.scale.set(1, 1, 0.75);
-    if (g === 'female') torso.scale.set(0.92, 1, 0.75);
-    const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * b, 0.26 * b, 0.2, 14), mat(l.pants));
+    torso.scale.set(female ? 0.84 : 1.1, 1, female ? 0.72 : 0.78);
+    const hips = new THREE.Mesh(new THREE.CylinderGeometry((female ? 0.235 : 0.24) * b, (female ? 0.31 : 0.25) * b, 0.2, 14), mat(l.pants));
     hips.position.y = 0.88;
     hips.castShadow = true;
-    const armL = limb(0.075 * b, 0.42, l.shirt, -0.33 * b, 1.4);
-    const armR = limb(0.075 * b, 0.42, l.shirt, 0.33 * b, 1.4);
+    const shoulder = (female ? 0.29 : 0.36) * b;
+    const armL = limb((female ? 0.068 : 0.08) * b, 0.42, l.shirt, -shoulder, 1.4);
+    const armR = limb((female ? 0.068 : 0.08) * b, 0.42, l.shirt, shoulder, 1.4);
     for (const arm of [armL, armR]) {
       const hand = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), mat(l.skin));
       hand.position.y = -0.6;
@@ -81,7 +87,7 @@ export function createAvatar(look: Look, gender: Gender, hero = false): Avatar {
       eye.position.set(x, 0.03, 0.245);
       head.add(eye);
     }
-    const smile = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 12, Math.PI), mat('#8a3b3b'));
+    const smile = new THREE.Mesh(new THREE.TorusGeometry(0.06, female ? 0.016 : 0.012, 6, 12, Math.PI), mat(female ? '#c4506e' : '#8a3b3b'));
     smile.rotation.z = Math.PI;
     smile.position.set(0, -0.07, 0.25);
     head.add(smile);
@@ -91,52 +97,103 @@ export function createAvatar(look: Look, gender: Gender, hero = false): Avatar {
       head.add(blush);
     }
     head.add(hair(l));
+    const specs = glasses(l);
+    if (specs) head.add(specs);
     body.add(legL, legR, hips, torso, armL, armR, head);
     parts = { legL, legR, armL, armR, torso, head };
     if (hero) decorateHero(body, parts, l, g);
   }
 
+  /** Each style has its own silhouette so the choice reads at a glance, even from the overhead camera. */
   function hair(l: Look) {
     const g = new THREE.Group();
-    const m = mat(l.hair, { rough: 0.9 });
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.285, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), m);
-    cap.rotation.x = -0.25;
-    cap.position.y = 0.02;
-    cap.castShadow = true;
+    const m = mat(l.hair, { rough: 0.85 });
+    const cap = (r: number, cover: number, tilt: number, color = m) => {
+      const c = new THREE.Mesh(new THREE.SphereGeometry(r, 22, 14, 0, Math.PI * 2, 0, Math.PI * cover), color);
+      c.rotation.x = tilt;
+      c.castShadow = true;
+      return c;
+    };
+    const lump = (r: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
+      const s = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), m);
+      s.position.set(x, y, z);
+      s.scale.set(sx, sy, sz);
+      s.castShadow = true;
+      return s;
+    };
     switch (l.hairStyle) {
-      case 'buzz':
-        cap.scale.setScalar(0.98);
-        g.add(cap);
+      case 'buzz': {
+        // Close crop: a thin, darker shell that hugs the skull and stops high on the forehead.
+        g.add(cap(0.276, 0.42, -0.35, mat(shade(l.hair, 0.75), { rough: 1 })));
         break;
-      case 'short':
-        g.add(cap);
+      }
+      case 'short': {
+        g.add(cap(0.292, 0.5, -0.3));
+        for (let i = 0; i < 5; i++) {
+          const spike = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.17, 8), m);
+          spike.position.set(-0.14 + i * 0.07, 0.25 - Math.abs(i - 2) * 0.02, 0.1 - Math.abs(i - 2) * 0.03);
+          spike.rotation.set(0.5, 0, (2 - i) * 0.25);
+          g.add(spike);
+        }
         break;
+      }
       case 'long': {
-        g.add(cap);
-        const back = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.35, 4, 12), m);
-        back.position.set(0, -0.22, -0.12);
-        back.scale.set(1.15, 1, 0.6);
-        back.castShadow = true;
-        g.add(back);
+        g.add(cap(0.293, 0.55, -0.2));
+        g.add(lump(0.24, 0, -0.18, -0.13, 1.18, 1.7, 0.55));
+        for (const x of [-0.235, 0.235]) g.add(lump(0.09, x, -0.2, 0.05, 1, 2.6, 0.9));
+        g.add(lump(0.12, -0.08, 0.17, 0.2, 1.6, 0.5, 0.6));
         break;
       }
       case 'bun': {
-        g.add(cap);
-        const bun = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), m);
-        bun.position.set(0, 0.25, -0.14);
-        g.add(bun);
+        g.add(cap(0.284, 0.55, -0.15));
+        g.add(lump(0.15, 0, 0.32, -0.08));
+        const band = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.022, 8, 18), mat('#ff6fa8', { rough: 0.5 }));
+        band.position.set(0, 0.22, -0.05);
+        band.rotation.x = Math.PI / 2 - 0.3;
+        g.add(band);
         break;
       }
       case 'curly':
-        for (let i = 0; i < 12; i++) {
-          const a = (i / 12) * Math.PI * 2;
-          const c = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), m);
-          c.position.set(Math.cos(a) * 0.22, 0.12 + Math.sin(i * 2.1) * 0.05, Math.sin(a) * 0.2 - 0.04);
-          g.add(c);
+        g.add(cap(0.28, 0.5, -0.25));
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * Math.PI * 2;
+          g.add(lump(0.11, Math.cos(a) * 0.24, 0.08 + Math.sin(i * 2.1) * 0.06, Math.sin(a) * 0.22 - 0.05));
         }
-        g.add(cap);
+        for (let i = 0; i < 5; i++) g.add(lump(0.11, Math.cos(i * 1.26) * 0.12, 0.27, Math.sin(i * 1.26) * 0.12 - 0.02));
         break;
     }
+    return g;
+  }
+
+  function glasses(l: Look): THREE.Group | null {
+    const kind = l.glasses ?? (l.accessory === 'glasses' ? 'round' : 'none');
+    if (kind === 'none') return null;
+    const g = new THREE.Group();
+    const frame = mat(kind === 'sun' ? '#111111' : '#2b2d42', { rough: 0.3, metal: 0.2 });
+    for (const x of [-0.095, 0.095]) {
+      if (kind === 'square') {
+        for (const [w, h2, dx, dy] of [[0.15, 0.022, 0, 0.055], [0.15, 0.022, 0, -0.055], [0.022, 0.13, -0.066, 0], [0.022, 0.13, 0.066, 0]] as const) {
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(w, h2, 0.02), frame);
+          bar.position.set(x + dx, 0.025 + dy, 0.29);
+          g.add(bar);
+        }
+      } else {
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.013, 8, 22), frame);
+        rim.position.set(x, 0.025, 0.29);
+        g.add(rim);
+      }
+      if (kind === 'sun') {
+        const lens = new THREE.Mesh(new THREE.CircleGeometry(0.064, 22), new THREE.MeshStandardMaterial({ color: '#1a1a2a', roughness: 0.1, metalness: 0.6 }));
+        lens.position.set(x, 0.025, 0.291);
+        g.add(lens);
+      }
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.015, 0.2), frame);
+      arm.position.set(Math.sign(x) * 0.25, 0.04, 0.15);
+      g.add(arm);
+    }
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.014, 0.014), frame);
+    bridge.position.set(0, 0.04, 0.29);
+    g.add(bridge);
     return g;
   }
 

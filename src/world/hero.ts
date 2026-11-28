@@ -56,14 +56,6 @@ function face(head: THREE.Group, l: Look, g: Gender) {
     head.add(ear);
   }
   head.add(sphere(0.03, l.skin, 0, -0.02, 0.27, { rough: 0.5 }));
-  const hl = lighter(l.hair, 0.18);
-  if (l.hairStyle !== 'buzz') {
-    const sweep = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2.4), mat(hl, { rough: 0.6 }));
-    sweep.scale.set(1.25, 0.55, 0.9);
-    sweep.position.set(0.04, 0.2, 0.1);
-    sweep.rotation.set(0.5, 0, -0.25);
-    head.add(sweep);
-  }
 }
 
 function outfit(body: THREE.Group, parts: HeroParts, l: Look, accent: string) {
@@ -117,15 +109,7 @@ function accessory(body: THREE.Group, head: THREE.Group, l: Look, accent: string
       head.add(top, brim, sphere(0.03, '#ffffff', 0, 0.355, 0));
       break;
     }
-    case 'glasses': {
-      for (const x of [-0.095, 0.095]) {
-        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.012, 8, 20), mat(dark, { rough: 0.3 }));
-        rim.position.set(x, 0.025, 0.29);
-        head.add(rim);
-      }
-      head.add(block(0.06, 0.015, 0.015, dark, 0, 0.035, 0.29));
-      break;
-    }
+    case 'glasses':
     case 'none':
       break;
   }

@@ -16,7 +16,9 @@ export interface Look {
   pants: string;
   build: number;
   /** player-only extras */
+  /** 'glasses' is from older saves; glasses are their own option now */
   accessory?: 'none' | 'backpack' | 'headphones' | 'cap' | 'glasses';
+  glasses?: 'none' | 'round' | 'square' | 'sun';
   eyes?: string;
 }
 

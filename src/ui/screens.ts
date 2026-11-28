@@ -2,12 +2,13 @@ import { tr } from '../i18n';
 import * as THREE from 'three';
 import { assetScore, legacyScore, netWorth } from '../sim/attributes';
 import { LESSONS, LESSON_BY_ID } from '../sim/lessons';
-import { commitPlan, optionsFor, slotsToday, type PlanOption } from '../sim/planner';
+import { commitPlan, optionsFor, slotsToday, suggestPicks, type Boost, type PlanOption } from '../sim/planner';
 import { EYES, HAIRS, HAIR_STYLES, PANTS, SHIRTS, SKINS } from '../sim/state';
 import { ATTRS, type GameState, type Gender, type Look, type Slot } from '../sim/types';
-import { hairStyleLabel, sceneLabel } from '../i18n/labels';
+import { attrLabel, hairStyleLabel, sceneLabel } from '../i18n/labels';
 import { makeDailyGoals } from '../sim/goals';
-import { languageSegment } from './language';
+import { languageButtons, languageSegment } from './language';
+import { openLifePanel } from './lifePanel';
 import { createAvatar } from '../world/avatar';
 import { ATTR_META } from './hud';
 import { $, h, money } from './dom';
@@ -87,8 +88,13 @@ export function creatorScreen(onDone: (p: { name: string; gender: Gender; look: 
     const wrap = h('div', { class: 'seg' });
     const draw = () => wrap.replaceChildren(...vals.map((v) => h('button', { class: cur() === v ? 'on' : '', onclick: () => { set(v); refresh(); draw(); } }, label(v))));
     draw();
-    return wrap;
+    return Object.assign(wrap, { redraw: draw });
   };
+  let hairPicked = false;
+  const styleSeg = seg(HAIR_STYLES, () => look.hairStyle, (v) => {
+    look.hairStyle = v;
+    hairPicked = true;
+  }, hairStyleLabel);
 
   overlay().replaceChildren(
     h('div', { class: 'scrim creator' },
@@ -98,16 +104,23 @@ export function creatorScreen(onDone: (p: { name: string; gender: Gender; look: 
         h('div', { class: 'creator-body' },
           canvasHost,
           h('div', { class: 'creator-form' },
-            h('label', null, tr("Name"), name),
-            h('label', null, tr("Gender"), seg<Gender>(['female', 'male'], () => gender, (v) => (gender = v), (v) => (v === 'female' ? tr('♀ Female') : tr('♂ Male')))),
-            h('label', null, tr("Skin"), swatches(SKINS, 'skin')),
-            h('label', null, tr("Hair"), swatches(HAIRS, 'hair')),
-            h('label', null, tr("Eyes"), swatches(EYES, 'eyes')),
-            h('label', null, tr("Style"), seg(HAIR_STYLES, () => look.hairStyle, (v) => (look.hairStyle = v), hairStyleLabel)),
-            h('label', null, tr("Top"), swatches(SHIRTS, 'shirt')),
-            h('label', null, tr("Bottoms"), swatches(PANTS, 'pants')),
-            h('label', null, tr("Extra"), seg<NonNullable<Look['accessory']>>(['backpack', 'headphones', 'cap', 'glasses', 'none'], () => look.accessory ?? 'none', (v) => (look.accessory = v), (v) => ({ backpack: tr('🎒 Backpack'), headphones: tr('🎧 Phones'), cap: tr('🧢 Cap'), glasses: tr('👓 Glasses'), none: tr('None') })[v])),
-            h('label', null, tr("Build"), seg(['0.9', '1', '1.12'], () => String(look.build), (v) => (look.build = Number(v)), (v) => ({ '0.9': tr('Slim'), '1': tr('Average'), '1.12': tr('Broad') })[v] ?? v)),
+            h('label', { class: 'field' }, tr("Name"), name),
+            h('div', { class: 'field', role: 'group' }, tr("Gender"), seg<Gender>(['female', 'male'], () => gender, (v) => {
+              gender = v;
+              if (!hairPicked) {
+                look.hairStyle = v === 'female' ? 'long' : 'short';
+                styleSeg.redraw();
+              }
+            }, (v) => (v === 'female' ? tr('♀ Female') : tr('♂ Male')))),
+            h('div', { class: 'field', role: 'group' }, tr("Skin"), swatches(SKINS, 'skin')),
+            h('div', { class: 'field', role: 'group' }, tr("Hair"), swatches(HAIRS, 'hair')),
+            h('div', { class: 'field', role: 'group' }, tr("Eyes"), swatches(EYES, 'eyes')),
+            h('div', { class: 'field', role: 'group' }, tr("Style"), styleSeg),
+            h('div', { class: 'field', role: 'group' }, tr("Glasses"), seg<NonNullable<Look['glasses']>>(['none', 'round', 'square', 'sun'], () => look.glasses ?? 'none', (v) => (look.glasses = v), (v) => ({ none: tr('None'), round: tr('👓 Round'), square: tr('🤓 Square'), sun: tr('🕶️ Shades') })[v])),
+            h('div', { class: 'field', role: 'group' }, tr("Top"), swatches(SHIRTS, 'shirt')),
+            h('div', { class: 'field', role: 'group' }, tr("Bottoms"), swatches(PANTS, 'pants')),
+            h('div', { class: 'field', role: 'group' }, tr("Extra"), seg<NonNullable<Look['accessory']>>(['backpack', 'headphones', 'cap', 'none'], () => look.accessory ?? 'none', (v) => (look.accessory = v), (v) => ({ backpack: tr('🎒 Backpack'), headphones: tr('🎧 Phones'), cap: tr('🧢 Cap'), glasses: tr('👓 Glasses'), none: tr('None') })[v] ?? v)),
+            h('div', { class: 'field', role: 'group' }, tr("Build"), seg(['0.9', '1', '1.12'], () => String(look.build), (v) => (look.build = Number(v)), (v) => ({ '0.9': tr('Slim'), '1': tr('Average'), '1.12': tr('Broad') })[v] ?? v)),
           ),
         ),
         h('button', { class: 'btn primary big', onclick: () => { alive = false; renderer.dispose(); onDone({ name: (name.value || 'Alex').trim(), gender, look: { ...look } }); } }, tr("Begin life →")),
@@ -116,9 +129,11 @@ export function creatorScreen(onDone: (p: { name: string; gender: Gender; look: 
   );
 }
 
-export function plannerScreen(s: GameState, onDone: () => void) {
+export function plannerScreen(s: GameState, onDone: () => void, menu: { save(): void; quit(): void }) {
   const slots = slotsToday(s);
-  const chosen = new Map<Slot, PlanOption>();
+  // Pre-pick each part of the day to shore up the weakest attribute; the player can change any of them.
+  const suggested = suggestPicks(s, slots);
+  const chosen = new Map<Slot, PlanOption>(suggested);
   const cols = h('div', { class: 'plan-cols' });
   const go = h('button', { class: 'btn primary big', disabled: true, onclick: () => { commitPlan(s, slots.map((sl) => chosen.get(sl)!)); onDone(); } }, tr("Start the day →"));
   const weekday = slots.length === 3;
@@ -143,8 +158,11 @@ export function plannerScreen(s: GameState, onDone: () => void) {
         ),
         ...opts.map((o) => {
           const on = pick === o || (pick?.label === o.label && pick?.scene === o.scene);
+          const sug = suggested.get(slot);
+          const isSuggested = sug?.suggestedFor && sug.scene === o.scene && sug.label === o.label;
           return h('button', { class: `plan-card ${on ? 'on' : ''} risk${o.risk}`, onclick: () => { chosen.set(slot, o); open = firstOpen(); draw(); } },
             h('div', { class: 'pc-top' }, h('span', { class: 'pc-icon' }, o.icon), h('b', null, o.label)),
+            isSuggested ? h('span', { class: 'pc-suggest' }, tr('✨ Suggested: boosts your {attr}', { attr: weakestLabel(sug!.suggestedFor!) })) : '',
             h('small', null, o.desc),
             h('div', { class: 'pc-tags' }, ...o.gains.map((g) => h('span', { class: 'tag' }, g)), o.risk >= 2 ? h('span', { class: 'tag bad' }, o.risk === 3 ? tr("⚠️ High risk") : tr("⚠️ Risky")) : ''),
           );
@@ -167,7 +185,7 @@ export function plannerScreen(s: GameState, onDone: () => void) {
         h('span', { class: 'pg-text' }, tr(g.text)),
         h('span', { class: 'pg-where' }, g.scene ? tr('📍 {place}', { place: sceneLabel(g.scene) }) : tr('📍 anywhere')),
       ))),
-      h('p', { class: 'plan-goals-note' }, missing ? tr('Pick {n} more to see every goal.', { n: missing }) : tr('Each place has a timer. Finish its goal before time runs out!')),
+      missing ? h('p', { class: 'plan-goals-note' }, tr('Pick {n} more to see every goal.', { n: missing })) : '',
     );
   };
   draw();
@@ -177,6 +195,11 @@ export function plannerScreen(s: GameState, onDone: () => void) {
   overlay().replaceChildren(
     h('div', { class: 'scrim planner' },
       h('div', { class: 'card plan-card-wrap' },
+        h('div', { class: 'plan-tools' },
+          h('button', { class: 'btn sm', onclick: () => openLifePanel(s) }, tr('📊 My life')),
+          languageButtons(menu.save),
+          h('button', { class: 'btn sm ghost', onclick: menu.quit }, tr('💾 Save & quit')),
+        ),
         h('div', { class: 'plan-head' },
           h('h2', null, tr("Day {day} · {v}", { day: s.day, v: weekday ? tr('School day') : tr('Weekend') })),
           h('span', { class: 'muted' }, tr("Age {floor} · {money} · Pick one plan for each part of the day", { floor: Math.floor(s.player.age), money: money(s.money) })),
@@ -239,3 +262,5 @@ export function endScreen(s: GameState, onRestart: () => void) {
     ),
   );
 }
+
+const weakestLabel = (b: Boost) => (b === 'assets' ? tr('Assets') : attrLabel(b));

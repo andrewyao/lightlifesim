@@ -18,11 +18,9 @@ export function languageSegment(): HTMLElement {
   );
 }
 
-/** 🌐 chip for the in-game HUD that opens a small language menu. */
-export function languageChip(beforeSwitch: () => void): HTMLElement {
-  const menu = h('div', { class: 'lang-menu panel', hidden: true },
-    ...LOCALES.map((l) => h('button', { class: `lang-opt ${l === locale() ? 'on' : ''}`, onclick: () => switchTo(l, beforeSwitch) }, NAMES[l])),
+/** Compact EN / 繁 / 简 buttons for the in-game menu; saves the game before switching. */
+export function languageButtons(beforeSwitch: () => void): HTMLElement {
+  return h('div', { class: 'seg lang-seg-sm' },
+    ...LOCALES.map((l) => h('button', { class: l === locale() ? 'on' : '', title: NAMES[l], onclick: () => switchTo(l, beforeSwitch) }, LOCALE_LABEL[l])),
   );
-  const chip = h('button', { class: 'chip', title: tr('Language'), onclick: () => (menu.hidden = !menu.hidden) }, '🌐', h('span', { class: 'lang-code' }, ` ${LOCALE_LABEL[locale()]}`));
-  return h('div', { class: 'lang-wrap' }, chip, menu);
 }
