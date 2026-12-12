@@ -5,8 +5,8 @@
 use std::cell::RefCell;
 
 use art::{Files, URLS};
-use lightrender::assets::Installed;
 use js_sys::{ArrayBuffer, Promise, Uint8Array};
+use lightrender::assets::Installed;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{JsFuture, future_to_promise};
 

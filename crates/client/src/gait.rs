@@ -3,8 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use lightrender::figure::{Act, Acting, Character, Pose, cycles_per_metre};
 use game::{ActorId, ActorState, Emote, Expression, Vec2};
+use lightrender::figure::{Act, Acting, Character, Pose, cycles_per_metre};
 
 const MAX_GAP_MS: f64 = 100.0;
 /// Further than this between frames is a warp, not a step.
@@ -170,7 +170,10 @@ mod tests {
         );
         g.update(std::iter::once(&me), 2000.0);
         let mid = act(&g).expect("dancing");
-        assert_eq!((mid.act, mid.weight), (lightrender::figure::Act::Dance, 1.0));
+        assert_eq!(
+            (mid.act, mid.weight),
+            (lightrender::figure::Act::Dance, 1.0)
+        );
         assert!((mid.seconds - 2.0).abs() < 1e-3);
         g.update(std::iter::once(&me), 6000.0);
         assert_eq!(act(&g), None, "over");

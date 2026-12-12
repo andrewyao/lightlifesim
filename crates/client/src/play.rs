@@ -436,7 +436,7 @@ impl Play {
                 .update(view.me.iter().chain(view.others.iter()), now);
         }
         let dt = self.eye.map_or(0.0, |e| now - e.1);
-        let eye_z = draw::ease_eye(self.eye.map(|e| e.0), me.body.z, dt);
+        let eye_z = lightrender::scene::ease_eye(self.eye.map(|e| e.0), me.body.z, dt);
         self.eye = Some((eye_z, now));
         let site = me.at.site();
         let cam = draw::follow(
@@ -460,7 +460,8 @@ impl Play {
             .filter(|_| trip.is_none())
             .filter_map(|(who, what, _)| {
                 let a = view.actor(*who)?;
-                let (x, y) = draw::on_screen(&camera, draw::over_head(draw::feet(a.body)))?;
+                // Projected onto a 1 by 1 screen: fractions of the width and height.
+                let [x, y] = camera.project(draw::over_head(draw::feet(a.body)), [1, 1])?;
                 Some(Bubble {
                     key: who.0,
                     text: bubble_text(*what),

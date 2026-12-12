@@ -9,8 +9,8 @@ use std::path::PathBuf;
 
 use client::draw;
 use client::gait::Gaits;
-use lightrender::{Offscreen, write_png};
 use game::{Build, Look, Style};
+use lightrender::{Offscreen, write_png};
 
 const SHOT: [u32; 2] = [200, 300];
 

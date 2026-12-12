@@ -22,11 +22,11 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
-use lightrender::figure::part;
 use glam::{Mat4, Quat, Vec3};
 use gltf::animation::Interpolation;
 use gltf::animation::util::ReadOutputs;
 use gltf::{Gltf, Node, Primitive};
+use lightrender::figure::part;
 
 const RATE: f32 = 30.0;
 const CLIPS: [&str; 10] = [

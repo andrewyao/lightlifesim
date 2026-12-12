@@ -5,10 +5,11 @@
 
 use std::path::PathBuf;
 
-use client::draw::{self, ease_eye, follow};
+use client::draw::{self, follow};
 use client::gait::Gaits;
-use lightrender::{Offscreen, write_png};
 use game::{ActorId, ActorState, Body, Kind, Look, Place, Vec2, ViewState, Where};
+use lightrender::scene::ease_eye;
+use lightrender::{Offscreen, write_png};
 
 const SHOT: [u32; 2] = [480, 300];
 const COLS: u32 = 4;

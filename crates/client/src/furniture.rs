@@ -1,9 +1,9 @@
 //! How each prop looks: a handful of the engine's shapes, laid out facing
 //! south (-z) as `game::Prop` says, then turned and moved into place.
 
-use lightrender::{Instance, Material, Shape};
 use game::{Placed, Prop, Vec2};
 use glam::{Quat, Vec3};
+use lightrender::{Instance, Material, Shape};
 
 const WOOD: [f32; 3] = [0.55, 0.38, 0.24];
 const DARK_WOOD: [f32; 3] = [0.36, 0.24, 0.15];

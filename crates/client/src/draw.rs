@@ -2,11 +2,11 @@
 //! camera behind you. Pure, so native examples render the same scene the
 //! browser does.
 
-use lightrender::figure::{Character, Cut, Figure, Outfit, Paint, Pose};
-use lightrender::{Environment, FollowCamera, Grade, Instance, Material, OrbitCamera, Shape};
 use game::model::{Build, Style};
 use game::{ActorId, ActorState, Body, Kind, Look, Place, Site, ViewState, Where};
 use glam::Vec3;
+use lightrender::figure::{Character, Cut, Figure, Outfit, Paint, Pose};
+use lightrender::{Environment, FollowCamera, Grade, Instance, Material, OrbitCamera, Shape};
 
 use crate::gait::Gaits;
 
@@ -304,14 +304,6 @@ pub fn follow(body: Body, eye_z: f32, yaw: f32, look: f32) -> FollowCamera {
     }
 }
 
-/// `eye` eased `dt_ms` on toward the feet's height `z`.
-pub fn ease_eye(eye: Option<f32>, z: f32, dt_ms: f64) -> f32 {
-    match eye {
-        Some(e) => e + (z - e) * (1.0 - (-dt_ms / 180.0).exp()) as f32,
-        None => z,
-    }
-}
-
 /// One frame's worth of things to draw, owned so the caller can lend them
 /// to a `SceneDraw`.
 #[derive(Clone, Debug, Default)]
@@ -402,17 +394,6 @@ pub fn paint(view: &ViewState<'_>, gaits: &Gaits, eye: Vec3) -> Frame {
         figures,
         env: environment(me.at.place),
     }
-}
-
-/// Where `p` shows on screen from `camera`, as fractions of the width from
-/// the left and the height from the top; `None` behind the camera.
-pub fn on_screen(camera: &lightrender::View, p: Vec3) -> Option<(f32, f32)> {
-    let clip = camera.proj * camera.view * p.extend(1.0);
-    if clip.w <= 0.01 {
-        return None;
-    }
-    let (x, y) = (clip.x / clip.w, clip.y / clip.w);
-    Some(((x + 1.0) / 2.0, (1.0 - y) / 2.0))
 }
 
 /// Over a person's head, where their speech bubble goes.
