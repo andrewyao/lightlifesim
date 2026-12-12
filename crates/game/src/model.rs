@@ -20,6 +20,94 @@ pub struct ActorId(pub u32);
 )]
 pub struct Tick(pub u32);
 
+/// A person across rooms and visits: the browser picks it once, at random,
+/// and keeps it. Friendships are kept by it. It is not a secret and proves
+/// nothing: everyone in a room sees everyone's.
+#[derive(
+    Copy, Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+pub struct PlayerId(pub u64);
+
+/// Something said in a few words, from a fixed list.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Phrase {
+    Hi,
+    FollowMe,
+    WaitForMe,
+    GoodCall,
+    Nice,
+    Thanks,
+    Yes,
+    No,
+    Bye,
+}
+
+impl Phrase {
+    pub const ALL: [Phrase; 9] = [
+        Phrase::Hi,
+        Phrase::FollowMe,
+        Phrase::WaitForMe,
+        Phrase::GoodCall,
+        Phrase::Nice,
+        Phrase::Thanks,
+        Phrase::Yes,
+        Phrase::No,
+        Phrase::Bye,
+    ];
+
+    pub fn text(self) -> &'static str {
+        match self {
+            Phrase::Hi => "Hi!",
+            Phrase::FollowMe => "Follow me!",
+            Phrase::WaitForMe => "Wait for me!",
+            Phrase::GoodCall => "Good call!",
+            Phrase::Nice => "Nice!",
+            Phrase::Thanks => "Thanks!",
+            Phrase::Yes => "Yes",
+            Phrase::No => "No",
+            Phrase::Bye => "Bye!",
+        }
+    }
+}
+
+/// Something done with the whole body.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Emote {
+    Wave,
+    HighFive,
+    Dance,
+    Cheer,
+}
+
+impl Emote {
+    pub const ALL: [Emote; 4] = [Emote::Wave, Emote::HighFive, Emote::Dance, Emote::Cheer];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Emote::Wave => "Wave",
+            Emote::HighFive => "High five",
+            Emote::Dance => "Dance",
+            Emote::Cheer => "Cheer",
+        }
+    }
+
+    pub fn icon(self) -> &'static str {
+        match self {
+            Emote::Wave => "👋",
+            Emote::HighFive => "🙌",
+            Emote::Dance => "💃",
+            Emote::Cheer => "🎉",
+        }
+    }
+}
+
+/// A phrase or an emote: all anyone can say to anyone.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Expression {
+    Say(Phrase),
+    Emote(Emote),
+}
+
 /// Where an actor stands and the way it faces.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Body {
@@ -149,6 +237,7 @@ pub struct ActorState {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Member {
     pub id: ActorId,
+    pub player: PlayerId,
     pub name: String,
     pub at: Where,
     pub online: bool,

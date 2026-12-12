@@ -1,8 +1,9 @@
 //! Whole sessions, headless: `Room` and `Replica` talking in bytes.
 
 use super::*;
+use crate::model::{Emote, Expression, Phrase, PlayerId};
 use crate::progress::{POINTS_PER_STAT, Stats};
-use crate::replica::{Event, Replica};
+use crate::replica::{Event, Hello, Replica};
 use crate::scenario::{Stat, Verdict};
 
 fn hello(name: &str) -> Frame {
@@ -10,7 +11,29 @@ fn hello(name: &str) -> Frame {
 }
 
 fn hello_with(name: &str, progress: &Progress) -> Frame {
-    Replica::hello(name, Look::default(), None, progress)
+    Replica::hello(&Hello {
+        progress,
+        ..hello_parts(name)
+    })
+}
+
+fn rejoin(name: &str, you: ActorId) -> Frame {
+    Replica::hello(&Hello {
+        resume: Some(you),
+        ..hello_parts(name)
+    })
+}
+
+fn hello_parts(name: &str) -> Hello<'_> {
+    static FRESH: std::sync::LazyLock<Progress> = std::sync::LazyLock::new(Progress::default);
+    Hello {
+        name,
+        look: Look::default(),
+        // Names stand in for browsers: the same name, the same browser.
+        player: PlayerId(name.bytes().fold(1, |h, b| h * 31 + u64::from(b))),
+        progress: &FRESH,
+        resume: None,
+    }
 }
 
 /// A room with players joined on sockets 1, 2, ...; and their replicas.
@@ -231,10 +254,7 @@ fn a_reload_resumes_the_same_player_and_the_old_socket_is_replaced() {
     let you = reps[0].you();
     act(&mut room, 0, Action::Warp(Place::Mall));
     let step = room
-        .join(
-            ConnId(9),
-            Replica::hello("Ann", Look::default(), Some(you), &Progress::default()).as_bytes(),
-        )
+        .join(ConnId(9), rejoin("Ann", you).as_bytes())
         .expect("rejoin");
     assert!(step.close.contains(&ConnId(1)));
     let rep = Replica::new(&to(ConnId(9), &step)[0]).expect("welcome");
@@ -472,10 +492,7 @@ fn progress_from_the_browser_is_checked_and_kept_through_a_reload() {
     // A resumed socket keeps what the room holds, not what the hello says.
     let you = reps[0].you();
     let step = room
-        .join(
-            ConnId(9),
-            Replica::hello("Ann", Look::default(), Some(you), &Progress::default()).as_bytes(),
-        )
+        .join(ConnId(9), rejoin("Ann", you).as_bytes())
         .expect("rejoin");
     let frames = to(ConnId(9), &step);
     let mut rep = Replica::new(&frames[0]).expect("welcome");
@@ -483,4 +500,171 @@ fn progress_from_the_browser_is_checked_and_kept_through_a_reload() {
         rep.receive(f, 0.0).expect("frame");
     }
     assert_eq!(rep.progress().expect("sent").stats.iq, 30);
+}
+
+fn say(room: &mut Room, who: usize, what: Expression) {
+    act(room, who, Action::Express(what));
+}
+
+fn friendship(r: &Replica, with: &Replica) -> u8 {
+    let them = r
+        .view(0.0)
+        .roster
+        .iter()
+        .find(|m| m.id == with.you())
+        .expect("in the roster")
+        .player;
+    r.progress()
+        .and_then(|p| p.friend(them))
+        .map_or(0, |f| f.points)
+}
+
+/// Ann and Ben in the gym, a step apart.
+fn pair_in_the_gym() -> (Room, Vec<Replica>) {
+    let (mut room, mut reps) = room_with(&["Ann", "Ben"]);
+    act(&mut room, 0, Action::Warp(Place::Gym));
+    act(&mut room, 1, Action::Warp(Place::Gym));
+    run(&mut room, &mut reps, 1);
+    let spot = Where::public(Place::Gym).site().spawn;
+    stand_at(&mut room, &mut reps, 0, spot);
+    stand_at(&mut room, &mut reps, 1, spot + Vec2::new(1.0, 0.0));
+    (room, reps)
+}
+
+#[test]
+fn a_phrase_is_heard_in_your_place_and_nowhere_else() {
+    let (mut room, mut reps) = room_with(&["Ann", "Ben", "Cat"]);
+    act(&mut room, 0, Action::Warp(Place::Park));
+    act(&mut room, 1, Action::Warp(Place::Park));
+    run(&mut room, &mut reps, 1);
+    for r in reps.iter_mut() {
+        events(r);
+    }
+    let hi = Expression::Say(Phrase::Hi);
+    say(&mut room, 0, hi);
+    run(&mut room, &mut reps, 1);
+    let ann = reps[0].you();
+    let heard = |r: &mut Replica| events(r).contains(&Event::Expressed { who: ann, what: hi });
+    assert!(heard(&mut reps[0]), "Ann sees her own bubble");
+    assert!(heard(&mut reps[1]), "Ben, in the park too, hears her");
+    assert!(!heard(&mut reps[2]), "Cat, at home, does not");
+
+    // Saying things again at once is ignored.
+    say(&mut room, 0, hi);
+    run(&mut room, &mut reps, 1);
+    assert!(!heard(&mut reps[1]), "one thing a second");
+}
+
+#[test]
+fn a_returned_high_five_brings_two_players_closer_and_a_lone_one_does_not() {
+    let (mut room, mut reps) = pair_in_the_gym();
+    let five = Expression::Emote(Emote::HighFive);
+    say(&mut room, 0, five);
+    run(&mut room, &mut reps, 1);
+    assert_eq!(friendship(&reps[0], &reps[1]), 0, "left hanging");
+    say(&mut room, 1, five);
+    run(&mut room, &mut reps, 1);
+    assert_eq!(friendship(&reps[0], &reps[1]), HIGH_FIVE);
+    assert_eq!(friendship(&reps[1], &reps[0]), HIGH_FIVE, "both sides");
+
+    // Again at once earns nothing more: no farming friendship.
+    run(&mut room, &mut reps, TICK_HZ);
+    say(&mut room, 0, five);
+    run(&mut room, &mut reps, 1);
+    say(&mut room, 1, five);
+    run(&mut room, &mut reps, 1);
+    assert_eq!(friendship(&reps[0], &reps[1]), HIGH_FIVE);
+}
+
+#[test]
+fn answering_each_other_counts_but_only_within_earshot() {
+    let (mut room, mut reps) = pair_in_the_gym();
+    say(&mut room, 0, Expression::Say(Phrase::Hi));
+    run(&mut room, &mut reps, 1);
+    say(&mut room, 1, Expression::Say(Phrase::Hi));
+    run(&mut room, &mut reps, 1);
+    assert_eq!(friendship(&reps[0], &reps[1]), EXCHANGE);
+
+    let (mut room, mut reps) = pair_in_the_gym();
+    let far = room.actors[&reps[0].you()].body.pos + Vec2::new(HEAR + 2.0, 0.0);
+    stand_at(&mut room, &mut reps, 1, far);
+    say(&mut room, 0, Expression::Say(Phrase::Hi));
+    run(&mut room, &mut reps, 1);
+    say(&mut room, 1, Expression::Say(Phrase::Hi));
+    run(&mut room, &mut reps, 1);
+    assert_eq!(friendship(&reps[0], &reps[1]), 0, "too far to hear");
+}
+
+#[test]
+fn time_together_makes_friends_and_both_hear_it() {
+    let (mut room, mut reps) = pair_in_the_gym();
+    for r in reps.iter_mut() {
+        events(r);
+    }
+    let minutes = u32::from(crate::progress::FRIENDS_AT.div_ceil(TOGETHER));
+    let mut told = [false, false];
+    for _ in 0..minutes {
+        run(&mut room, &mut reps, TOGETHER_EVERY);
+        for (i, r) in reps.iter_mut().enumerate() {
+            told[i] |= events(r).iter().any(|e| matches!(e, Event::Befriended(_)));
+        }
+    }
+    assert!(friendship(&reps[0], &reps[1]) >= crate::progress::FRIENDS_AT);
+    assert_eq!(told, [true, true]);
+    let ben = reps[0].progress().expect("sent").friends[0].clone();
+    assert_eq!(ben.name, "Ben");
+}
+
+#[test]
+fn getting_the_same_problem_right_brings_two_players_closer() {
+    let (mut room, mut reps) = room_with(&["Ann", "Ben"]);
+    let offer = meet(&mut room, &mut reps, 0, Place::Gym, |_| true);
+    let s = crate::scenario::by_id(&offer.scenario).expect("known");
+    let good = s
+        .choices
+        .iter()
+        .position(|c| c.verdict == Verdict::Good)
+        .expect("a good answer") as u8;
+    let near = room.actors[&offer.npc].body.pos + Vec2::new(1.0, 0.0);
+    stand_at(&mut room, &mut reps, 0, near);
+    act(
+        &mut room,
+        0,
+        Action::Answer {
+            npc: offer.npc,
+            choice: good,
+        },
+    );
+    run(&mut room, &mut reps, 1);
+    assert_eq!(friendship(&reps[0], &reps[1]), 0, "Ben hasn't met it yet");
+    let id = offer.scenario.clone();
+    let offer = meet(&mut room, &mut reps, 1, Place::Gym, |t| t.id == id);
+    let near = room.actors[&offer.npc].body.pos + Vec2::new(1.0, 0.0);
+    stand_at(&mut room, &mut reps, 1, near);
+    act(
+        &mut room,
+        1,
+        Action::Answer {
+            npc: offer.npc,
+            choice: good,
+        },
+    );
+    run(&mut room, &mut reps, 1);
+    assert_eq!(friendship(&reps[0], &reps[1]), BOTH_RIGHT);
+}
+
+#[test]
+fn joining_a_player_takes_you_to_their_place_but_never_into_their_bedroom() {
+    let (mut room, mut reps) = room_with(&["Ann", "Ben"]);
+    let ben = reps[1].you();
+    act(&mut room, 0, Action::Join(ben));
+    run(&mut room, &mut reps, 1);
+    let at = |r: &Replica| r.view(0.0).at().expect("placed");
+    assert_ne!(at(&reps[0]), at(&reps[1]), "Ann stays in her own bedroom");
+    assert!(events(&mut reps[0]).contains(&Event::Notice("Ben is at home right now.".into())));
+    act(&mut room, 1, Action::Warp(Place::Mall));
+    act(&mut room, 0, Action::Join(ben));
+    run(&mut room, &mut reps, 1);
+    assert_eq!(at(&reps[0]), Where::public(Place::Mall));
+    assert_eq!(players_seen(&reps[0]), vec![ben]);
 }

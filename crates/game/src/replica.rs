@@ -11,7 +11,9 @@
 use std::collections::VecDeque;
 
 use crate::geom::Vec2;
-use crate::model::{ActorId, ActorState, Body, Input, Look, Member, TICK_HZ, Tick};
+use crate::model::{
+    ActorId, ActorState, Body, Expression, Input, Look, Member, PlayerId, TICK_HZ, Tick,
+};
 use crate::physics;
 use crate::place::{Place, Where};
 use crate::progress::{self, Outcome, Progress};
@@ -32,7 +34,28 @@ pub enum Event {
     Notice(String),
     Arrived(Place),
     Answered(Outcome),
-    Trained { stat: Stat, gain: i32 },
+    Trained {
+        stat: Stat,
+        gain: i32,
+    },
+    /// Someone in your place, perhaps you, said or did this.
+    Expressed {
+        who: ActorId,
+        what: Expression,
+    },
+    /// You and this player just became friends.
+    Befriended(String),
+}
+
+/// Who a browser says it is, in its first frame.
+#[derive(Clone, Copy, Debug)]
+pub struct Hello<'a> {
+    pub name: &'a str,
+    pub look: Look,
+    pub player: PlayerId,
+    pub progress: &'a Progress,
+    /// The actor this tab held before a reload, to take back.
+    pub resume: Option<ActorId>,
 }
 
 #[derive(Debug)]
@@ -137,12 +160,13 @@ pub struct Replica {
 
 impl Replica {
     /// The first frame on every socket.
-    pub fn hello(name: &str, look: Look, resume: Option<ActorId>, progress: &Progress) -> Frame {
+    pub fn hello(h: &Hello<'_>) -> Frame {
         wire::frame(&ClientMsg::Hello {
-            name: name.to_owned(),
-            look,
-            resume,
-            progress: progress.clone(),
+            name: h.name.to_owned(),
+            look: h.look,
+            resume: h.resume,
+            progress: h.progress.clone(),
+            player: h.player,
         })
     }
 
@@ -196,6 +220,8 @@ impl Replica {
                 self.push(Event::Arrived(place));
             }
             ServerMsg::Answered(o) => self.push(Event::Answered(o)),
+            ServerMsg::Expressed { who, what } => self.push(Event::Expressed { who, what }),
+            ServerMsg::Befriended(name) => self.push(Event::Befriended(name)),
             ServerMsg::Trained { prop, stat, gain } => {
                 if !self.used.contains(&prop) {
                     self.used.push(prop);

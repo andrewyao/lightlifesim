@@ -3,8 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use engine::figure::{Character, Pose, cycles_per_metre};
-use game::{ActorId, ActorState, Vec2};
+use engine::figure::{Act, Acting, Character, Pose, cycles_per_metre};
+use game::{ActorId, ActorState, Emote, Expression, Vec2};
 
 const MAX_GAP_MS: f64 = 100.0;
 /// Further than this between frames is a warp, not a step.
@@ -22,6 +22,8 @@ struct Gait {
     phase: f32,
     clock: f32,
     air: f32,
+    /// What the body is doing on the spot, from when, for how long.
+    act: Option<(Act, f64, f64)>,
 }
 
 impl Gait {
@@ -34,6 +36,7 @@ impl Gait {
             phase: 0.0,
             clock: 0.0,
             air: 0.0,
+            act: None,
         }
     }
 
@@ -67,10 +70,34 @@ impl Gait {
 #[derive(Clone, Debug, Default)]
 pub struct Gaits {
     walks: BTreeMap<ActorId, Gait>,
+    now_ms: f64,
+}
+
+/// Seconds an act eases in and out over.
+const ACT_EASE: f64 = 0.25;
+
+/// What a body does for an expression, and for how many milliseconds.
+pub fn act_for(what: Expression) -> (Act, f64) {
+    match what {
+        Expression::Say(_) => (Act::Talk, 1800.0),
+        Expression::Emote(Emote::Wave) => (Act::Talk, 1800.0),
+        Expression::Emote(Emote::HighFive) => (Act::Reach, 1600.0),
+        Expression::Emote(Emote::Dance) => (Act::Dance, 5000.0),
+        Expression::Emote(Emote::Cheer) => (Act::Cheer, 1400.0),
+    }
 }
 
 impl Gaits {
+    /// `id` does `what` from `now_ms` on, if they're in view.
+    pub fn express(&mut self, id: ActorId, what: Expression, now_ms: f64) {
+        if let Some(g) = self.walks.get_mut(&id) {
+            let (act, ms) = act_for(what);
+            g.act = Some((act, now_ms, ms));
+        }
+    }
+
     pub fn update<'a>(&mut self, actors: impl Iterator<Item = &'a ActorState>, now_ms: f64) {
+        self.now_ms = now_ms;
         let mut seen = BTreeSet::new();
         for a in actors {
             seen.insert(a.id);
@@ -95,6 +122,15 @@ impl Gaits {
             speed: g.speed,
             air: g.air,
             clock: g.clock,
+            act: g.act.and_then(|(act, from, ms)| {
+                let seconds = (self.now_ms - from) / 1000.0;
+                let left = ms / 1000.0 - seconds;
+                (left > 0.0).then(|| Acting {
+                    act,
+                    seconds: seconds as f32,
+                    weight: (seconds.min(left) / ACT_EASE).min(1.0) as f32,
+                })
+            }),
             ..Pose::default()
         })
     }
@@ -116,6 +152,27 @@ mod tests {
                 ..Body::default()
             },
         }
+    }
+
+    #[test]
+    fn an_emote_eases_in_plays_and_wears_off() {
+        let mut g = Gaits::default();
+        let me = at(0.0);
+        g.update(std::iter::once(&me), 0.0);
+        g.express(me.id, Expression::Emote(Emote::Dance), 0.0);
+        let act = |g: &Gaits| g.pose(me.id).act;
+        g.update(std::iter::once(&me), 100.0);
+        let early = act(&g).expect("dancing");
+        assert!(
+            early.weight > 0.0 && early.weight < 1.0,
+            "easing in: {early:?}"
+        );
+        g.update(std::iter::once(&me), 2000.0);
+        let mid = act(&g).expect("dancing");
+        assert_eq!((mid.act, mid.weight), (engine::figure::Act::Dance, 1.0));
+        assert!((mid.seconds - 2.0).abs() < 1e-3);
+        g.update(std::iter::once(&me), 6000.0);
+        assert_eq!(act(&g), None, "over");
     }
 
     #[test]

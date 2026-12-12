@@ -9,11 +9,19 @@
 //! problem for that player alone, so two friends in the gym each meet
 //! their own. Answers and training change the player's `Progress`, which
 //! goes back to their browser to keep.
+//!
+//! Players talk in fixed phrases and emotes, heard by everyone in the same
+//! place. Friendship grows from time spent in the same place, from
+//! answering each other, from a high five returned, and from both getting
+//! the same problem right.
 
 use std::collections::{BTreeMap, VecDeque};
 
 use crate::geom::Vec2;
-use crate::model::{ActorId, ActorState, Body, ConnId, Input, Kind, Look, Member, TICK_HZ, Tick};
+use crate::model::{
+    ActorId, ActorState, Body, ConnId, Emote, Expression, Input, Kind, Look, Member, PlayerId,
+    TICK_HZ, Tick,
+};
 use crate::npc::{self, Npc};
 use crate::physics;
 use crate::place::{Place, Where};
@@ -21,7 +29,7 @@ use crate::progress::{self, Progress};
 use crate::rng::Rng;
 use crate::rooms::{Stage, Summary};
 use crate::save::clean_name;
-use crate::scenario::Scenario;
+use crate::scenario::{Scenario, Verdict};
 use crate::wire::{self, Action, ClientMsg, Frame, Offer, ServerMsg, WireError};
 
 pub const MAX_PLAYERS: usize = 8;
@@ -33,6 +41,31 @@ const MAX_QUEUED: usize = 4;
 pub const VIEW: f32 = 70.0;
 /// How close you stand to a townsperson to answer them, centre to centre.
 pub const TALK_REACH: f32 = 2.5;
+/// A player may say or do something this often.
+const EXPRESS_EVERY: u32 = TICK_HZ;
+/// Two players this close hear each other's phrases.
+pub const HEAR: f32 = 8.0;
+/// Answering someone within this long of them counts as an exchange.
+const EXCHANGE_WITHIN: u32 = 10 * TICK_HZ;
+/// A high five returned within this long, this close, lands.
+const HIGH_FIVE_WITHIN: u32 = 3 * TICK_HZ;
+pub const HIGH_FIVE_REACH: f32 = 2.5;
+/// A pair earns from each kind of moment at most this often.
+const BOND_COOLDOWN: u32 = 30 * TICK_HZ;
+/// Friendship from an exchange, a high five, a minute together, and both
+/// getting the same problem right.
+pub const EXCHANGE: u8 = 2;
+pub const HIGH_FIVE: u8 = 5;
+pub const TOGETHER: u8 = 1;
+const TOGETHER_EVERY: u32 = 60 * TICK_HZ;
+pub const BOTH_RIGHT: u8 = 3;
+
+/// What brought two players closer, for its cooldown.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Moment {
+    Exchange,
+    HighFive,
+}
 
 /// Where frames go.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -60,6 +93,7 @@ impl Step {
 
 #[derive(Debug)]
 struct Human {
+    player: PlayerId,
     name: String,
     conn: Option<ConnId>,
     /// Set while disconnected: the player goes at this tick.
@@ -73,6 +107,8 @@ struct Human {
     offers: Vec<(ActorId, &'static Scenario)>,
     /// The props used this visit, by index.
     used: Vec<u8>,
+    /// What this player last said or did, and when.
+    last: Option<(u32, Expression)>,
 }
 
 #[derive(Debug)]
@@ -105,6 +141,8 @@ pub struct Room {
     conns: BTreeMap<ConnId, ActorId>,
     actors: BTreeMap<ActorId, Actor>,
     npcs: BTreeMap<ActorId, Npc>,
+    /// When each pair last grew closer from each kind of moment.
+    moments: BTreeMap<(PlayerId, PlayerId, Moment), u32>,
     /// Messages for one player each, sent with the next tick.
     mail: Vec<(ActorId, ServerMsg)>,
     roster_sent: Option<Vec<Member>>,
@@ -120,6 +158,7 @@ impl Room {
             conns: BTreeMap::new(),
             actors: BTreeMap::new(),
             npcs: BTreeMap::new(),
+            moments: BTreeMap::new(),
             mail: Vec::new(),
             roster_sent: None,
         };
@@ -170,12 +209,18 @@ impl Room {
             look,
             resume,
             progress,
+            player,
         } = wire::decode_client(hello)?
         else {
             return Err(WireError::Unexpected);
         };
         let name = clean_name(&name);
         let look = look.sanitized();
+        let player = if player == PlayerId(0) {
+            PlayerId(u64::from(self.rng.next_u32()) << 32 | u64::from(self.rng.next_u32()))
+        } else {
+            player
+        };
         let mut step = Step::default();
         if let Some(id) = resume
             && let Some(h) = self.humans.get_mut(&id)
@@ -229,6 +274,7 @@ impl Room {
         self.humans.insert(
             id,
             Human {
+                player,
                 name,
                 conn: Some(conn),
                 grace_until: None,
@@ -238,6 +284,7 @@ impl Room {
                 progress: progress.sanitized(),
                 offers: Vec::new(),
                 used: Vec::new(),
+                last: None,
             },
         );
         self.conns.insert(conn, id);
@@ -313,7 +360,120 @@ impl Room {
             Action::Warp(place) => self.warp(id, place),
             Action::Answer { npc, choice } => self.answer(id, npc, choice),
             Action::Use(prop) => self.use_prop(id, prop),
+            Action::Express(what) => self.express(id, what),
+            Action::Join(other) => self.join_player(id, other),
         }
+    }
+
+    /// The other players in `id`'s place, by id, with where they stand.
+    fn beside(&self, id: ActorId) -> Vec<(ActorId, Vec2)> {
+        let Some((at, _)) = self.standing(id) else {
+            return Vec::new();
+        };
+        self.humans
+            .keys()
+            .filter(|o| **o != id)
+            .filter_map(|o| Some((*o, self.standing(*o)?)))
+            .filter(|(_, (w, _))| *w == at)
+            .map(|(o, (_, p))| (o, p))
+            .collect()
+    }
+
+    fn express(&mut self, id: ActorId, what: Expression) {
+        let now = self.now;
+        let Some((_, pos)) = self.standing(id) else {
+            return;
+        };
+        let Some(h) = self.humans.get_mut(&id) else {
+            return;
+        };
+        if h.last.is_some_and(|(t, _)| now - t < EXPRESS_EVERY) {
+            return;
+        }
+        h.last = Some((now, what));
+        let beside = self.beside(id);
+        for (o, _) in beside.iter().chain([(id, pos)].iter()) {
+            self.mail.push((*o, ServerMsg::Expressed { who: id, what }));
+        }
+        for (o, at) in beside {
+            let Some((then, theirs)) = self.humans.get(&o).and_then(|h| h.last) else {
+                continue;
+            };
+            let ago = now - then;
+            let five = Expression::Emote(Emote::HighFive);
+            if what == five
+                && theirs == five
+                && ago <= HIGH_FIVE_WITHIN
+                && at.distance(pos) <= HIGH_FIVE_REACH
+            {
+                self.moment(id, o, Moment::HighFive, HIGH_FIVE);
+            } else if ago <= EXCHANGE_WITHIN && at.distance(pos) <= HEAR {
+                self.moment(id, o, Moment::Exchange, EXCHANGE);
+            }
+        }
+    }
+
+    /// `a` and `b` shared a moment of this kind, unless they did lately.
+    fn moment(&mut self, a: ActorId, b: ActorId, kind: Moment, by: u8) {
+        let (Some(pa), Some(pb)) = (self.humans.get(&a), self.humans.get(&b)) else {
+            return;
+        };
+        let key = (pa.player.min(pb.player), pa.player.max(pb.player), kind);
+        if self
+            .moments
+            .get(&key)
+            .is_some_and(|t| self.now - t < BOND_COOLDOWN)
+        {
+            return;
+        }
+        self.moments.insert(key, self.now);
+        self.bond(a, b, by);
+    }
+
+    /// `a` and `b` grow closer by `by`, each in their own progress.
+    fn bond(&mut self, a: ActorId, b: ActorId, by: u8) {
+        let (Some(ha), Some(hb)) = (self.humans.get(&a), self.humans.get(&b)) else {
+            return;
+        };
+        if ha.player == hb.player {
+            return;
+        }
+        let ends = [
+            (a, hb.player, hb.name.clone()),
+            (b, ha.player, ha.name.clone()),
+        ];
+        for (me, other, name) in ends {
+            let Some(h) = self.humans.get_mut(&me) else {
+                continue;
+            };
+            if h.progress.befriend(other, &name, by) {
+                self.mail.push((me, ServerMsg::Befriended(name)));
+            }
+            self.mail
+                .push((me, ServerMsg::Progress(h.progress.clone())));
+        }
+    }
+
+    /// Goes where `other` is, unless they're at home.
+    fn join_player(&mut self, id: ActorId, other: ActorId) {
+        let Some((at, _)) = self
+            .standing(other)
+            .filter(|_| self.humans.contains_key(&other))
+        else {
+            return;
+        };
+        if at.place == Place::Bedroom {
+            let name = self
+                .humans
+                .get(&other)
+                .map_or_else(String::new, |h| h.name.clone());
+            self.mail.push((
+                id,
+                ServerMsg::Notice(format!("{name} is at home right now.")),
+            ));
+            return;
+        }
+        self.warp(id, at.place);
     }
 
     /// Where `id` stands, if they are in the room.
@@ -340,11 +500,32 @@ impl Room {
         let Some(outcome) = h.progress.answer(h.offers[i].1, choice) else {
             return;
         };
+        let outcome_id = outcome.scenario.clone();
         h.offers.remove(i);
         let (progress, left) = (h.progress.clone(), offers(h));
         self.mail.push((id, ServerMsg::Answered(outcome)));
         self.mail.push((id, ServerMsg::Progress(progress)));
         self.mail.push((id, ServerMsg::Offers(left)));
+        let right = |p: &Progress| {
+            p.journal.iter().any(|e| {
+                e.scenario == outcome_id && e.choice().is_some_and(|c| c.verdict == Verdict::Good)
+            })
+        };
+        let Some(me) = self.humans.get(&id) else {
+            return;
+        };
+        if !right(&me.progress) {
+            return;
+        }
+        let both: Vec<ActorId> = self
+            .humans
+            .iter()
+            .filter(|(o, h)| **o != id && right(&h.progress))
+            .map(|(o, _)| *o)
+            .collect();
+        for o in both {
+            self.bond(id, o, BOTH_RIGHT);
+        }
     }
 
     fn use_prop(&mut self, id: ActorId, prop: u8) {
@@ -424,6 +605,9 @@ impl Room {
         self.take_inputs();
         self.think();
         self.move_actors();
+        if self.now.is_multiple_of(TOGETHER_EVERY) {
+            self.together();
+        }
         let mut step = Step::default();
         self.publish(&mut step);
         step
@@ -455,6 +639,24 @@ impl Room {
                 None => {
                     a.input.mv = crate::geom::Vec2::ZERO;
                     a.input.jump = false;
+                }
+            }
+        }
+    }
+
+    /// Every pair of players online in the same public place grows closer.
+    fn together(&mut self) {
+        let here: Vec<(ActorId, Where)> = self
+            .humans
+            .iter()
+            .filter(|(_, h)| h.conn.is_some())
+            .filter_map(|(id, _)| Some((*id, self.standing(*id)?.0)))
+            .filter(|(_, at)| at.place != Place::Bedroom)
+            .collect();
+        for (i, (a, at)) in here.iter().enumerate() {
+            for (b, bt) in &here[i + 1..] {
+                if at == bt {
+                    self.bond(*a, *b, TOGETHER);
                 }
             }
         }
@@ -494,6 +696,7 @@ impl Room {
             .filter_map(|(id, h)| {
                 Some(Member {
                     id: *id,
+                    player: h.player,
                     name: h.name.clone(),
                     at: self.actors.get(id)?.at,
                     online: h.conn.is_some(),

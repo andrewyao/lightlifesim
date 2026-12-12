@@ -14,7 +14,8 @@ use client::gait::Gaits;
 use client::input::{Controls, Ticker};
 use game::scenario::{Scenario, Setback, Stat};
 use game::{
-    Action, ActorId, Event, Nearby, Outcome, Place, Progress, Replica, Stats, Vec2, ViewState,
+    Action, ActorId, Event, Expression, Nearby, Outcome, Place, Progress, Replica, Stats, Vec2,
+    ViewState,
 };
 use leptos::prelude::*;
 use web_sys::HtmlCanvasElement;
@@ -49,11 +50,39 @@ pub struct Toast {
 /// Another player in the room, and where they are.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlayerView {
+    pub id: ActorId,
     pub name: String,
     pub place: Place,
     /// In the same place as you.
     pub here: bool,
     pub online: bool,
+    /// Your friendship points with them.
+    pub points: u8,
+    pub friends: bool,
+    /// Somewhere public that isn't where you are: you can go to them.
+    pub joinable: bool,
+}
+
+/// Words or an emote over someone's head, placed as fractions of the
+/// screen.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bubble {
+    pub key: u32,
+    pub text: String,
+    pub x: f32,
+    pub y: f32,
+    pub mine: bool,
+}
+
+/// How long a bubble stays up.
+const BUBBLE_MS: f64 = 3000.0;
+
+/// What a bubble says for an expression.
+pub fn bubble_text(what: Expression) -> String {
+    match what {
+        Expression::Say(p) => p.text().to_owned(),
+        Expression::Emote(e) => format!("{} {}", e.icon(), e.name()),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -91,6 +120,9 @@ pub struct Ui {
     pub card: RwSignal<Option<Card>>,
     pub journal: RwSignal<bool>,
     pub progress: RwSignal<Option<Progress>>,
+    /// The list of phrases and emotes is open.
+    pub say: RwSignal<bool>,
+    pub bubbles: RwSignal<Vec<Bubble>>,
 }
 
 impl Ui {
@@ -111,6 +143,8 @@ impl Ui {
             card: RwSignal::new(None),
             journal: RwSignal::new(false),
             progress: RwSignal::new(None),
+            say: RwSignal::new(false),
+            bubbles: RwSignal::new(Vec::new()),
         }
     }
 }
@@ -141,6 +175,10 @@ pub struct Play {
     hud_at: f64,
     /// A card the room's answer opened, for `sync` to show.
     told: Option<Card>,
+    /// What each person last said or did, until when.
+    said: Vec<(ActorId, Expression, f64)>,
+    /// Where those show this frame, for `sync`.
+    bubbles: Vec<Bubble>,
 }
 
 impl Play {
@@ -160,6 +198,8 @@ impl Play {
             at: None,
             hud_at: f64::NEG_INFINITY,
             told: None,
+            said: Vec::new(),
+            bubbles: Vec::new(),
         }
     }
 
@@ -201,6 +241,14 @@ impl Play {
                 Event::Arrived(place) => self.toast(place.arrival().into(), now),
                 Event::Trained { stat, gain } => self.toast(trained(stat, gain), now),
                 Event::Answered(o) => self.told = Some(Card::Told(o)),
+                Event::Expressed { who, what } => {
+                    self.said.retain(|(w, ..)| *w != who);
+                    self.said.push((who, what, now + BUBBLE_MS));
+                    self.gaits.express(who, what, now);
+                }
+                Event::Befriended(name) => {
+                    self.toast(format!("You and {name} are friends now! 💛"), now);
+                }
             }
         }
         let kept = self.session.replica().and_then(|r| r.progress()).cloned();
@@ -267,6 +315,22 @@ impl Play {
             ..cam
         };
         let camera = cam.view(aspect);
+        self.said.retain(|(.., until)| *until > now);
+        self.bubbles = self
+            .said
+            .iter()
+            .filter_map(|(who, what, _)| {
+                let a = view.actor(*who)?;
+                let (x, y) = draw::on_screen(&camera, draw::over_head(draw::feet(a.body)))?;
+                Some(Bubble {
+                    key: who.0,
+                    text: bubble_text(*what),
+                    x,
+                    y,
+                    mine: *who == view.you,
+                })
+            })
+            .collect();
         let frame = draw::paint(&view, &self.gaits, camera.eye);
         gpu.draw(&camera, &frame.scene((now / 1000.0) as f32));
     }
@@ -317,10 +381,11 @@ fn trained(stat: Stat, gain: i32) -> String {
 fn hud(view: &ViewState<'_>) -> Option<Hud> {
     let me = view.me?;
     let progress = view.progress.cloned().unwrap_or_default();
+    let friend = |m: &game::Member| progress.friend(m.player);
     Some(Hud {
         score: progress.score(),
         stats: progress.stats,
-        setbacks: progress.setbacks,
+        setbacks: progress.setbacks.clone(),
         nearby: view.nearby().map(|n| match n {
             Nearby::Talk { scenario, .. } => format!("Talk · {}", scenario.who),
             Nearby::Use { verb, .. } => verb.to_owned(),
@@ -331,10 +396,14 @@ fn hud(view: &ViewState<'_>) -> Option<Hud> {
             .iter()
             .filter(|m| m.id != view.you)
             .map(|m| PlayerView {
+                id: m.id,
                 name: m.name.clone(),
                 place: m.at.place,
                 here: m.at == me.at,
                 online: m.online,
+                points: friend(m).map_or(0, |f| f.points),
+                friends: friend(m).is_some_and(game::Friend::friends),
+                joinable: m.online && m.at.place != Place::Bedroom && m.at != me.at,
             })
             .collect(),
     })
@@ -350,6 +419,7 @@ pub fn sync(sh: &Shared) {
     let toasts = p.toasts.clone();
     let gpu = p.gpu_status.clone();
     let told = p.told.take();
+    let bubbles = p.bubbles.clone();
     let progress = p.session.replica().and_then(|r| r.progress()).cloned();
     let Some(view) = p.session.replica().map(|r| r.view(now)) else {
         drop(guard);
@@ -374,6 +444,7 @@ pub fn sync(sh: &Shared) {
     if told.is_some() {
         set(ui.card, told);
     }
+    set(ui.bubbles, bubbles);
     if let Some(h) = h {
         set(ui.hud, h);
     }

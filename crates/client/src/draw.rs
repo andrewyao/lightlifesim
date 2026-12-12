@@ -397,6 +397,22 @@ pub fn paint(view: &ViewState<'_>, gaits: &Gaits, eye: Vec3) -> Frame {
     }
 }
 
+/// Where `p` shows on screen from `camera`, as fractions of the width from
+/// the left and the height from the top; `None` behind the camera.
+pub fn on_screen(camera: &engine::View, p: Vec3) -> Option<(f32, f32)> {
+    let clip = camera.proj * camera.view * p.extend(1.0);
+    if clip.w <= 0.01 {
+        return None;
+    }
+    let (x, y) = (clip.x / clip.w, clip.y / clip.w);
+    Some(((x + 1.0) / 2.0, (1.0 - y) / 2.0))
+}
+
+/// Over a person's head, where their speech bubble goes.
+pub fn over_head(feet: Vec3) -> Vec3 {
+    feet + Vec3::Y * 1.08 * PERSON_SCALE
+}
+
 /// The colour of the "!" over someone with a problem for you.
 pub const MARKER: [f32; 3] = [1.0, 0.82, 0.2];
 

@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::geom::Vec2;
+use crate::model::PlayerId;
 use crate::place::{Place, Site};
 use crate::prop::Prop;
 use crate::rng::Rng;
@@ -21,6 +22,11 @@ pub const POINTS_PER_STAT: i32 = 10;
 /// A stat's gain from one activity, before diminishing.
 const ACTIVITY: u32 = 3;
 const MAX_SETBACKS: usize = 8;
+/// Friendship points that make two players friends.
+pub const FRIENDS_AT: u8 = 30;
+pub const MAX_FRIENDSHIP: u8 = 100;
+/// The most people a save keeps a friendship with.
+const MAX_FRIENDS: usize = 64;
 /// At most this many people in a place bring you a problem each visit.
 pub const OFFERS: usize = 3;
 /// How close you stand to a prop to use it, from its edge.
@@ -74,6 +80,21 @@ impl Stats {
     }
 }
 
+/// Someone you have spent time with, and how much.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Friend {
+    pub player: PlayerId,
+    /// Their name when you last met.
+    pub name: String,
+    pub points: u8,
+}
+
+impl Friend {
+    pub fn friends(&self) -> bool {
+        self.points >= FRIENDS_AT
+    }
+}
+
 /// One answered problem.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Entry {
@@ -99,6 +120,8 @@ pub struct Progress {
     pub setbacks: Vec<Setback>,
     /// Oldest first.
     pub journal: Vec<Entry>,
+    /// Everyone you've spent time with, closest first.
+    pub friends: Vec<Friend>,
 }
 
 /// What answering one problem did.
@@ -123,6 +146,36 @@ impl Progress {
 
     pub fn answered(&self, id: &str) -> bool {
         self.journal.iter().any(|e| e.scenario == id)
+    }
+
+    pub fn friend(&self, player: PlayerId) -> Option<&Friend> {
+        self.friends.iter().find(|f| f.player == player)
+    }
+
+    /// Adds `by` to your friendship with `player`, known as `name`. True if
+    /// that just made you friends.
+    pub fn befriend(&mut self, player: PlayerId, name: &str, by: u8) -> bool {
+        let i = match self.friends.iter().position(|f| f.player == player) {
+            Some(i) => i,
+            None => {
+                if self.friends.len() >= MAX_FRIENDS {
+                    self.friends.pop();
+                }
+                self.friends.push(Friend {
+                    player,
+                    name: String::new(),
+                    points: 0,
+                });
+                self.friends.len() - 1
+            }
+        };
+        let f = &mut self.friends[i];
+        let was = f.friends();
+        f.name = name.to_owned();
+        f.points = f.points.saturating_add(by).min(MAX_FRIENDSHIP);
+        let now = f.friends();
+        self.friends.sort_by_key(|f| std::cmp::Reverse(f.points));
+        now && !was
     }
 
     /// Whether `s` may show up for this player now.
@@ -218,6 +271,18 @@ impl Progress {
                 });
             }
         }
+        let mut friends: Vec<Friend> = Vec::new();
+        for f in self.friends {
+            if !friends.iter().any(|g| g.player == f.player) {
+                friends.push(Friend {
+                    name: crate::save::clean_name(&f.name),
+                    points: f.points.min(MAX_FRIENDSHIP),
+                    ..f
+                });
+            }
+        }
+        friends.sort_by_key(|f| std::cmp::Reverse(f.points));
+        friends.truncate(MAX_FRIENDS);
         Progress {
             stats: Stats {
                 body: cap(self.stats.body),
@@ -226,6 +291,7 @@ impl Progress {
             },
             setbacks,
             journal,
+            friends,
         }
     }
 }
@@ -349,6 +415,19 @@ mod tests {
     }
 
     #[test]
+    fn friendship_grows_to_friends_once_and_tops_out() {
+        let mut p = Progress::default();
+        let ben = PlayerId(7);
+        assert!(!p.befriend(ben, "Ben", FRIENDS_AT - 1));
+        assert!(p.befriend(ben, "Ben", 1), "crossing the line makes friends");
+        assert!(!p.befriend(ben, "Benny", 200), "only once");
+        let f = p.friend(ben).expect("kept");
+        assert_eq!((f.name.as_str(), f.points), ("Benny", MAX_FRIENDSHIP));
+        p.befriend(PlayerId(8), "Cat", 50);
+        assert_eq!(p.friends[0].player, ben, "closest first");
+    }
+
+    #[test]
     fn the_score_counts_growth_and_answers() {
         let mut p = Progress::default();
         assert_eq!(p.score(), 0);
@@ -389,8 +468,26 @@ mod tests {
                 entry("made_up", 0),
                 entry(s.id, 99),
             ],
+            friends: (0..100)
+                .map(|i| Friend {
+                    player: PlayerId(i % 70),
+                    name: if i == 0 {
+                        "\n".repeat(50)
+                    } else {
+                        format!("P{i}")
+                    },
+                    points: if i == 0 { 255 } else { 1 },
+                })
+                .collect(),
         }
         .sanitized();
+        assert_eq!(p.friends.len(), 64);
+        assert_eq!(
+            (p.friends[0].name.as_str(), p.friends[0].points),
+            ("Player", MAX_FRIENDSHIP)
+        );
+        let ids: std::collections::BTreeSet<_> = p.friends.iter().map(|f| f.player).collect();
+        assert_eq!(ids.len(), 64, "each friend once");
         assert_eq!(
             p.stats,
             Stats {

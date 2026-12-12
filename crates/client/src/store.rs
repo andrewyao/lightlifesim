@@ -1,11 +1,12 @@
 //! What this browser keeps between visits, in `localStorage`: your name,
 //! how your avatar looks, and your progress.
 
-use game::{Look, Progress};
+use game::{Look, PlayerId, Progress};
 
 const NAME: &str = "lifesim.name";
 const LOOK: &str = "lifesim.look";
 const PROGRESS: &str = "lifesim.progress";
+const PLAYER: &str = "lifesim.player";
 
 fn local() -> Option<web_sys::Storage> {
     web_sys::window()?.local_storage().ok().flatten()
@@ -43,7 +44,21 @@ pub fn set_look(look: &Look) {
     }
 }
 
-/// Your stats, setbacks, and journal, or a fresh start.
+/// Who this browser is to everyone it meets, picked at random once.
+pub fn player() -> PlayerId {
+    if let Some(id) = get(PLAYER)
+        .and_then(|s| s.parse::<u64>().ok())
+        .filter(|id| *id != 0)
+    {
+        return PlayerId(id);
+    }
+    let half = || (js_sys::Math::random() * f64::from(u32::MAX)) as u64;
+    let id = (half() << 32 | half()).max(1);
+    put(PLAYER, &id.to_string());
+    PlayerId(id)
+}
+
+/// Your stats, setbacks, journal, and friends, or a fresh start.
 pub fn progress() -> Progress {
     get(PROGRESS)
         .and_then(|raw| serde_json::from_str::<Progress>(&raw).ok())

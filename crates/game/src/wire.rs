@@ -11,7 +11,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{ActorId, ActorState, Input, Look, Member, Tick};
+use crate::model::{ActorId, ActorState, Expression, Input, Look, Member, PlayerId, Tick};
 use crate::place::Place;
 use crate::progress::{Outcome, Progress};
 use crate::scenario::Stat;
@@ -51,6 +51,11 @@ pub enum Action {
     /// Do what the prop with this index in your place's layout is for.
     /// You must be standing at it, once each visit.
     Use(u8),
+    /// Say a phrase or do an emote, for everyone in your place.
+    Express(Expression),
+    /// Go to the place where this other player is, unless it is their
+    /// bedroom.
+    Join(ActorId),
 }
 
 /// A townsperson in your place who has a problem for you.
@@ -68,6 +73,7 @@ pub(crate) enum ClientMsg {
         look: Look,
         resume: Option<ActorId>,
         progress: Progress,
+        player: PlayerId,
     },
     Input(Input),
     Act(Action),
@@ -115,6 +121,13 @@ pub(crate) enum ServerMsg {
     },
     /// You arrived somewhere: a new visit, with every prop fresh.
     Arrived(Place),
+    /// Someone in your place said or did this. You too.
+    Expressed {
+        who: ActorId,
+        what: Expression,
+    },
+    /// You and this player just became friends.
+    Befriended(String),
 }
 
 pub(crate) fn encode<T: Serialize>(msg: &T) -> Vec<u8> {

@@ -94,6 +94,19 @@
       .journal li.good { border-color: var(--mint); } .journal li.okay { border-color: var(--accent); } .journal li.wrong { border-color: #ff6a5a; }
       .journal p { margin: 2px 0; } .journal .head { display: flex; justify-content: space-between; }
       .journal .empty { color: var(--muted); }
+      .bubbles { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+      .bubble { position: absolute; transform: translate(-50%, -100%); margin: 0; background: var(--paper); color: var(--ink); padding: 4px 12px; border-radius: 14px; font-weight: 800; white-space: nowrap; box-shadow: 0 2px 8px #0005; }
+      .bubble::after { content: ""; position: absolute; left: 50%; bottom: -6px; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: var(--paper); }
+      .bubble.mine { background: var(--accent); } .bubble.mine::after { border-top-color: var(--accent); }
+      .say { position: absolute; bottom: 160px; left: 50%; transform: translateX(-50%); background: var(--panel); padding: 12px; border-radius: 16px; display: grid; gap: 10px; width: min(560px, calc(100vw - 24px)); }
+      .phrases, .emotes { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+      .phrases b { color: var(--accent); margin-right: 6px; }
+      .emotes .icon { font-size: 18px; margin-right: 6px; }
+      .players li { display: flex; gap: 8px; align-items: center; }
+      .players li.friend { color: #ffd76a; }
+      .players .meter { width: 40px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+      .players .meter i { display: block; height: 100%; background: #ffd76a; }
+      .players .join { padding: 1px 8px; font-size: 12px; }
       @media (pointer: coarse) { .hint { display: none; } }
     </style>
   </head>

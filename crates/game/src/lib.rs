@@ -37,11 +37,12 @@ mod wire;
 pub use authority::{MAX_PLAYERS, Room, Step, TALK_REACH, To, VIEW};
 pub use geom::{Aabb2, Footprint, Vec2, Vec3};
 pub use model::{
-    ActorId, ActorState, Body, Build, ConnId, Input, Kind, Look, Member, Style, TICK_HZ, Tick,
+    ActorId, ActorState, Body, Build, ConnId, Emote, Expression, Input, Kind, Look, Member, Phrase,
+    PlayerId, Style, TICK_HZ, Tick,
 };
 pub use place::{Place, Site, Where};
-pub use progress::{Outcome, Progress, Stats};
+pub use progress::{Friend, Outcome, Progress, Stats};
 pub use prop::{Base, Placed, Prop};
-pub use replica::{Event, Nearby, Replica, ViewState};
+pub use replica::{Event, Hello, Nearby, Replica, ViewState};
 pub use scenario::{Scenario, Stat, Verdict};
 pub use wire::{Action, Frame, MAX_CLIENT_FRAME, Offer, WireError};

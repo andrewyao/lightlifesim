@@ -279,6 +279,30 @@ pub struct Pose {
     /// air, arms spread wide and legs straddled. Bodies without hands
     /// ignore it.
     pub glide: f32,
+    /// Something done on the spot that takes the whole body over: a dance,
+    /// a gesture while talking, a hand held out. Ignored while moving.
+    pub act: Option<Acting>,
+}
+
+/// Something done on the spot, and how far into it.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Acting {
+    pub act: Act,
+    /// Seconds since it began.
+    pub seconds: f32,
+    /// 0 to 1: how much it has taken over, to ease in and out.
+    pub weight: f32,
+}
+
+/// A whole-body action. A body baked without `Dance`, `Talk`, and `Reach`
+/// clips stands at rest instead; `Cheer` jumps on the spot.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Act {
+    Dance,
+    Talk,
+    /// A hand held out, once: a high five.
+    Reach,
+    Cheer,
 }
 
 /// What a person's arms are doing.
@@ -592,9 +616,14 @@ const BEAST_CLIP_NAMES: [&str; 5] = ["Idle", "Walk", "Gallop", "Gallop", "Gallop
 /// Treading water, then swimming forward. Optional: a body baked without
 /// them keeps to its land clips in the water.
 const SWIM_CLIP_NAMES: [&str; 2] = ["Swim_Idle_Loop", "Swim_Fwd_Loop"];
+/// Dancing, talking with the hands, and reaching out, in `Act` order.
+/// Optional, like swimming.
+const ACT_CLIP_NAMES: [&str; 3] = ["Dance_Loop", "Idle_Talking_Loop", "Interact"];
 /// A swimmer this fast, in metres per second, strokes in full; slower, it
 /// eases back to treading water.
 const STROKING: f32 = 1.0;
+/// Faster than this, in metres per second, nobody acts on the spot.
+const ACT_STILL: f32 = 0.6;
 /// From slowest to fastest; each is sampled at the shared `Pose::phase`.
 const LOCOMOTION: [Clip; 3] = [Clip::Walk, Clip::Jog, Clip::Sprint];
 
@@ -780,6 +809,8 @@ pub(crate) struct Figures {
     clips: Vec<Track>,
     /// Treading water and swimming forward, if the asset has them.
     swim: Option<[Track; 2]>,
+    /// Dancing, talking, and reaching, if the asset has them.
+    acts: Option<[Track; 3]>,
     bodies: Vec<Body>,
 }
 
@@ -1096,6 +1127,10 @@ impl Figures {
             [Some(idle), Some(forward)] => Some([idle.1.clone(), forward.1.clone()]),
             _ => None,
         };
+        let acts = match ACT_CLIP_NAMES.map(|want| found.iter().find(|(n, _)| n == want)) {
+            [Some(d), Some(t), Some(r)] => Some([d.1.clone(), t.1.clone(), r.1.clone()]),
+            _ => None,
+        };
 
         let count = usize::from(r.u8()?);
         if count != characters.len() {
@@ -1119,6 +1154,7 @@ impl Figures {
             reference,
             clips,
             swim,
+            acts,
             bodies,
         };
         if let Some(rig) = f.rig {
@@ -1410,6 +1446,32 @@ impl Figures {
             let along = (pose.speed / STROKING).clamp(0.0, 1.0);
             parts.push((idle, swim * (1.0 - along), looped(idle)));
             parts.push((forward, swim * along, phase));
+        }
+        if let Some(a) = pose.act {
+            // Only on the spot and on the floor: walking or a leap wins.
+            let still = 1.0 - (pose.speed / ACT_STILL).clamp(0.0, 1.0);
+            let w = a.weight.clamp(0.0, 1.0) * still * (1.0 - air) * (1.0 - swim) * (1.0 - glide);
+            let track = match (a.act, &self.acts) {
+                (Act::Cheer, _) => Some((&self.clips[Clip::Jump as usize], true)),
+                (Act::Dance, Some(t)) => Some((&t[0], true)),
+                (Act::Talk, Some(t)) => Some((&t[1], true)),
+                (Act::Reach, Some(t)) => Some((&t[2], false)),
+                _ => None,
+            };
+            if let Some((track, looping)) = track
+                && w > 0.0
+            {
+                for p in &mut parts {
+                    p.1 *= 1.0 - w;
+                }
+                let u = a.seconds.max(0.0) / track.seconds;
+                let u = if looping {
+                    u.rem_euclid(1.0)
+                } else {
+                    u.min(1.0)
+                };
+                parts.push((track, w, u));
+            }
         }
         let mut out = [(Quat::IDENTITY, Vec3::ZERO); JOINTS];
         for (j, o) in out.iter_mut().enumerate().take(self.joints) {
@@ -2185,6 +2247,47 @@ mod tests {
                 "{c:?} strokes: {hand} then {later}"
             );
             assert!(strokes_per_metre(c).is_some_and(|n| n > 0.0));
+        }
+    }
+
+    /// A dancer's hands move with the music, a reach ends with a hand out
+    /// ahead, and walking off overrides either.
+    #[test]
+    fn an_act_takes_over_a_body_at_rest_but_not_a_walking_one() {
+        assert!(figures().acts.is_some(), "the baked figures carry acts");
+        for c in Character::HUMANS {
+            let hands = |pose: Pose| {
+                let f = figure(c, Vec3::ZERO, 0.0, pose);
+                (joint_at(&f, "hand_l"), joint_at(&f, "hand_r"))
+            };
+            let acting = |act, seconds, speed| Pose {
+                act: Some(Acting {
+                    act,
+                    seconds,
+                    weight: 1.0,
+                }),
+                ..walking(0.3, speed)
+            };
+            let rest = hands(Pose::default());
+            let swing = (0..20)
+                .map(|i| {
+                    let (l, r) = hands(acting(Act::Dance, i as f32 * 0.1, 0.0));
+                    l.distance(rest.0).max(r.distance(rest.1))
+                })
+                .fold(0.0, f32::max);
+            assert!(swing > 0.1, "{c:?} dances, hands swinging {swing} m");
+            let reach = (0..30)
+                .map(|i| {
+                    let (l, r) = hands(acting(Act::Reach, i as f32 * 0.1, 0.0));
+                    l.distance(rest.0).max(r.distance(rest.1))
+                })
+                .fold(0.0, f32::max);
+            assert!(reach > 0.15, "{c:?} reaches out {reach} m");
+            assert_eq!(
+                hands(acting(Act::Dance, 0.2, 3.0)),
+                hands(walking(0.3, 3.0)),
+                "{c:?} walks off"
+            );
         }
     }
 

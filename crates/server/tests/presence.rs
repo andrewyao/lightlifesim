@@ -32,7 +32,13 @@ impl Client {
             .await
             .unwrap()
             .0;
-        let hello = Replica::hello(name, Look::default(), None, &game::Progress::default());
+        let hello = Replica::hello(&game::Hello {
+            name,
+            look: Look::default(),
+            player: game::PlayerId(name.len() as u64),
+            progress: &game::Progress::default(),
+            resume: None,
+        });
         ws.send(binary(&hello)).await.unwrap();
         let welcome = loop {
             match ws.next().await {

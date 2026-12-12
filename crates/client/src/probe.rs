@@ -25,6 +25,8 @@ pub struct Probe {
     pub nearby: Option<String>,
     /// How many problems you have answered.
     pub answered: usize,
+    /// Everyone you've met: name, friendship points, whether friends.
+    pub friends: Vec<(String, u8, bool)>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -97,5 +99,11 @@ pub fn probe(view: Option<&ViewState<'_>>, yaw: f32, gpu: &str) -> Probe {
             Nearby::Use { prop, .. } => format!("use:{prop}"),
         }),
         answered: v.progress.map_or(0, |p| p.journal.len()),
+        friends: v.progress.map_or_else(Vec::new, |p| {
+            p.friends
+                .iter()
+                .map(|f| (f.name.clone(), f.points, f.friends()))
+                .collect()
+        }),
     }
 }

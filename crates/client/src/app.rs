@@ -11,7 +11,7 @@ use client::input::Key;
 use client::rooms;
 use game::rooms::Listing;
 use game::scenario::{Stat, Verdict};
-use game::{Action, Build, Look, Place, Progress, Style, Vec2};
+use game::{Action, Build, Emote, Expression, Look, Phrase, Place, Progress, Style, Vec2};
 use leptos::ev;
 use leptos::html;
 use leptos::prelude::*;
@@ -150,19 +150,41 @@ fn on_key(sv: Sv, ui: Ui, e: &KeyboardEvent, down: bool) {
         }
         "KeyF" | "KeyE" => interact(sv, ui),
         "KeyJ" => open_journal(ui, !ui.journal.get_untracked()),
+        "KeyT" => open_say(ui, !ui.say.get_untracked()),
+        "KeyH" => express(sv, ui, Expression::Emote(Emote::HighFive)),
         "Escape" => {
             ui.warp.set(false);
             ui.journal.set(false);
+            ui.say.set(false);
         }
         _ => {
-            // 1 to 7 warp straight there while the menu is open.
+            let n = digit.map(|n| n.wrapping_sub(1));
+            // 1 to 7 warp straight there while the menu is open; 1 to 9
+            // say a phrase while the phrases are.
             if ui.warp.get_untracked()
-                && let Some(place) = digit.and_then(|n| Place::ALL.get(n.wrapping_sub(1)))
+                && let Some(place) = n.and_then(|n| Place::ALL.get(n))
             {
                 warp(sv, ui, *place);
+            } else if ui.say.get_untracked()
+                && let Some(p) = n.and_then(|n| Phrase::ALL.get(n))
+            {
+                express(sv, ui, Expression::Say(*p));
             }
         }
     }
+}
+
+fn open_say(ui: Ui, open: bool) {
+    if open {
+        unlock();
+        ui.warp.set(false);
+    }
+    ui.say.set(open);
+}
+
+fn express(sv: Sv, ui: Ui, what: Expression) {
+    sv.with_value(|sh| sh.borrow().act(Action::Express(what)));
+    ui.say.set(false);
 }
 
 fn warp(sv: Sv, ui: Ui, place: Place) {
@@ -440,6 +462,7 @@ fn RoomView(room: String) -> impl IntoView {
         room.clone(),
         store::name(),
         store::look(),
+        store::player(),
         store::progress(),
     );
     let sh: Shared = Rc::new(RefCell::new(Play::new(ui, session)));
@@ -593,6 +616,7 @@ fn Hud(sv: Sv, ui: Ui) -> impl IntoView {
             <span class="score" data-testid="score" title="Your score">
                 {move || hud().map(|h| format!("★ {}", h.score))}
             </span>
+            <button class="small" data-testid="say-open" on:click=move |_| open_say(ui, !ui.say.get_untracked())>"💬 Say (T)"</button>
             <button class="small" data-testid="journal-open" on:click=move |_| open_journal(ui, true)>"Journal (J)"</button>
             <button class="go" data-testid="go" on:click=move |_| open_warp(ui, !ui.warp.get_untracked())>
                 "Go to… (G)"
@@ -623,11 +647,59 @@ fn Hud(sv: Sv, ui: Ui) -> impl IntoView {
         <Show when=move || ui.journal.get()>
             <Journal ui/>
         </Show>
+        <div class="bubbles" data-testid="bubbles">
+            {move || ui.bubbles.get().into_iter().map(|b| view! {
+                <p
+                    class="bubble"
+                    class:mine=b.mine
+                    style=format!("left: {:.2}%; top: {:.2}%", b.x * 100.0, b.y * 100.0)
+                >{b.text}</p>
+            }).collect_view()}
+        </div>
+        <Show when=move || ui.say.get()>
+            <section class="say" data-testid="say">
+                <div class="phrases">
+                    {Phrase::ALL.into_iter().enumerate().map(|(i, p)| view! {
+                        <button on:click=move |_| express(sv, ui, Expression::Say(p))>
+                            <b>{i + 1}</b>
+                            {p.text()}
+                        </button>
+                    }).collect_view()}
+                </div>
+                <div class="emotes">
+                    {Emote::ALL.into_iter().map(|e| view! {
+                        <button
+                            data-testid=format!("emote-{e:?}").to_lowercase()
+                            on:click=move |_| express(sv, ui, Expression::Emote(e))
+                        >
+                            <span class="icon">{e.icon()}</span>
+                            {e.name()}
+                            {(e == Emote::HighFive).then_some(" (H)")}
+                        </button>
+                    }).collect_view()}
+                </div>
+            </section>
+        </Show>
         <ul class="players" data-testid="players">
-            {move || ui.hud.get().map(|h| h.players).unwrap_or_default().into_iter().map(|p| view! {
-                <li class:here=p.here class:away=!p.online>
-                    {format!("{} · {}", p.name, if p.place == Place::Bedroom { "at home" } else { p.place.name() })}
-                </li>
+            {move || ui.hud.get().map(|h| h.players).unwrap_or_default().into_iter().map(|p| {
+                let id = p.id;
+                let meter = (u32::from(p.points) * 100 / u32::from(game::progress::FRIENDS_AT)).min(100);
+                view! {
+                    <li class:here=p.here class:away=!p.online class:friend=p.friends>
+                        <span class="who">
+                            {p.friends.then_some("💛 ")}
+                            {format!("{} · {}", p.name, if p.place == Place::Bedroom { "at home" } else { p.place.name() })}
+                        </span>
+                        {(!p.friends && p.points > 0).then(|| view! {
+                            <span class="meter" title="Friendship"><i style=format!("width: {meter}%")></i></span>
+                        })}
+                        {p.joinable.then(|| view! {
+                            <button class="small join" on:click=move |_| {
+                                sv.with_value(|sh| sh.borrow().act(Action::Join(id)));
+                            }>"Join"</button>
+                        })}
+                    </li>
+                }
             }).collect_view()}
         </ul>
         <Show when=move || ui.warp.get()>
@@ -648,7 +720,7 @@ fn Hud(sv: Sv, ui: Ui) -> impl IntoView {
                 <button class="small" on:click=move |_| ui.warp.set(false)>"Close"</button>
             </section>
         </Show>
-        <p class="hint">"WASD walk · mouse turns (click to look) · F talk or use · J journal · G go somewhere"</p>
+        <p class="hint">"WASD walk · mouse turns (click to look) · F talk or use · T say · H high five · J journal · G go somewhere"</p>
     }
 }
 

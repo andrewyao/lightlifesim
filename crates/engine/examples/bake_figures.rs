@@ -29,7 +29,7 @@ use gltf::animation::util::ReadOutputs;
 use gltf::{Gltf, Node, Primitive};
 
 const RATE: f32 = 30.0;
-const CLIPS: [&str; 7] = [
+const CLIPS: [&str; 10] = [
     "Idle_Loop",
     "Walk_Loop",
     "Jog_Fwd_Loop",
@@ -37,6 +37,9 @@ const CLIPS: [&str; 7] = [
     "Jump_Loop",
     "Swim_Idle_Loop",
     "Swim_Fwd_Loop",
+    "Dance_Loop",
+    "Idle_Talking_Loop",
+    "Interact",
 ];
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
