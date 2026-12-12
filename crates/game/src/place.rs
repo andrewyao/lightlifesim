@@ -11,6 +11,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::geom::{Footprint, Vec2};
+use crate::prop::{self, Placed};
 
 /// Metres between the centres of neighbouring sites.
 pub const SPACING: f32 = 200.0;
@@ -125,7 +126,9 @@ pub struct Site {
     pub at: Where,
     pub center: Vec2,
     pub half: Vec2,
-    /// What bodies slide along. The four sides, for now.
+    /// What furnishes it, from its centre.
+    pub props: &'static [Placed],
+    /// What bodies slide along: the four sides, then the solid props.
     pub solids: Vec<Footprint>,
     /// Where someone warping in appears, and the way they face.
     pub spawn: Vec2,
@@ -138,12 +141,14 @@ impl Site {
         let half = at.place.half();
         let corner = |sx: f32, sy: f32| center + Vec2::new(half.x * sx, half.y * sy);
         let side = |a: Vec2, b: Vec2| Footprint::Segment { a, b, radius: WALL };
-        let solids = vec![
+        let props = prop::layout(at.place);
+        let mut solids = vec![
             side(corner(-1.0, -1.0), corner(1.0, -1.0)),
             side(corner(1.0, -1.0), corner(1.0, 1.0)),
             side(corner(1.0, 1.0), corner(-1.0, 1.0)),
             side(corner(-1.0, 1.0), corner(-1.0, -1.0)),
         ];
+        solids.extend(props.iter().filter_map(|q| q.footprint(center)));
         // In from the south wall, far enough for the camera behind to see
         // over it, facing north into the room.
         let spawn = center + Vec2::new(0.0, (-half.y + 4.0).min(0.0));
@@ -151,6 +156,7 @@ impl Site {
             at,
             center,
             half,
+            props,
             solids,
             spawn,
             spawn_yaw: 0.0,

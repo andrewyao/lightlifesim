@@ -91,6 +91,10 @@ impl Vec2 {
         (self - o).length()
     }
 
+    pub fn abs(self) -> Vec2 {
+        Vec2::new(self.x.abs(), self.y.abs())
+    }
+
     /// Zero stays zero.
     pub fn normalize_or_zero(self) -> Vec2 {
         let len = self.length();

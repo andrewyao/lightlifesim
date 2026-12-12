@@ -90,10 +90,41 @@ fn a_warp_lands_inside_the_site_and_says_where() {
         let v = reps[0].view(0.0);
         let me = v.me.expect("placed");
         assert_eq!(me.at.place, place);
-        assert!(me.at.site().contains(me.body.pos), "{place:?}");
+        let site = me.at.site();
+        assert!(site.contains(me.body.pos), "{place:?}");
+        assert!(
+            site.solids.iter().all(|s| s.distance(me.body.pos) > crate::physics::BODY_RADIUS),
+            "{place:?}: landed in furniture at {:?}",
+            me.body.pos
+        );
     }
     let notices = reps[0].take_notices();
     assert!(notices.iter().any(|n| n == "You arrive at the gym."), "{notices:?}");
+}
+
+#[test]
+fn furniture_stops_you_like_a_wall() {
+    let (mut room, mut reps) = room_with(&["Ann"]);
+    act(&mut room, 0, Action::Warp(Place::Library));
+    run(&mut room, &mut reps, 1);
+    // Straight north from the door, toward the shelves along the far wall.
+    for _ in 0..100 {
+        let f = reps[0].input(Vec2::new(1.0, 0.0), 0.0, false).expect("placed");
+        room.frame(ConnId(1), f.as_bytes()).expect("input");
+        run(&mut room, &mut reps, 1);
+    }
+    let me = room.actors.values().next().expect("one").body.pos;
+    let site = Where::public(Place::Library).site();
+    let shelf = site
+        .props
+        .iter()
+        .filter(|q| q.prop == crate::Prop::Bookshelf)
+        .map(|q| (site.center + q.at, q.half()))
+        .filter(|(at, half)| (me.x - at.x).abs() < half.x)
+        .map(|(at, half)| at.y - half.y)
+        .fold(f32::MAX, f32::min);
+    assert!(me.y < shelf, "walked to {} past a shelf whose front is {shelf}", me.y);
+    assert!(me.y > shelf - 1.0, "stopped short, at {} of {shelf}", me.y);
 }
 
 #[test]

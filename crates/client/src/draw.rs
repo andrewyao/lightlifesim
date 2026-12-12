@@ -166,6 +166,9 @@ pub fn site_instances(site: &Site, eye: Vec3) -> Vec<Instance> {
             );
         }
     }
+    for q in site.props {
+        crate::furniture::prop_instances(q, c, &mut out);
+    }
     out
 }
 
@@ -316,13 +319,19 @@ mod tests {
     }
 
     #[test]
-    fn every_place_has_a_floor_and_four_walls_less_those_the_eye_is_behind() {
+    fn every_place_has_a_floor_its_furniture_and_four_walls_less_those_the_eye_is_behind() {
         for place in Place::ALL {
             let site = Where::public(place).site();
+            let mut furniture = Vec::new();
+            for q in site.props {
+                let before = furniture.len();
+                crate::furniture::prop_instances(q, site.center, &mut furniture);
+                assert!(furniture.len() > before, "{place:?}: {q:?} draws nothing");
+            }
             let c = Vec3::new(site.center.x, 1.5, site.center.y);
-            assert_eq!(site_instances(&site, c).len(), 5, "{place:?}");
+            assert_eq!(site_instances(&site, c).len(), 5 + furniture.len(), "{place:?}");
             let behind_south = c - Vec3::Z * (site.half.y + 2.0);
-            assert_eq!(site_instances(&site, behind_south).len(), 4, "{place:?}");
+            assert_eq!(site_instances(&site, behind_south).len(), 4 + furniture.len(), "{place:?}");
             let _ = environment(place);
         }
     }
