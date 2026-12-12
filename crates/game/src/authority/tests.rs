@@ -661,7 +661,7 @@ fn joining_a_player_takes_you_to_their_place_but_never_into_their_bedroom() {
     run(&mut room, &mut reps, 1);
     let at = |r: &Replica| r.view(0.0).at().expect("placed");
     assert_ne!(at(&reps[0]), at(&reps[1]), "Ann stays in her own bedroom");
-    assert!(events(&mut reps[0]).contains(&Event::Notice("Ben is at home right now.".into())));
+    assert!(events(&mut reps[0]).contains(&Event::AtHome("Ben".into())));
     act(&mut room, 1, Action::Warp(Place::Mall));
     act(&mut room, 0, Action::Join(ben));
     run(&mut room, &mut reps, 1);

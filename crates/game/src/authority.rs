@@ -244,10 +244,7 @@ impl Room {
             return Ok(step);
         }
         if self.humans.len() >= MAX_PLAYERS {
-            step.one(
-                conn,
-                &ServerMsg::Refused(format!("This room already has {MAX_PLAYERS} players.")),
-            );
+            step.one(conn, &ServerMsg::RoomFull);
             step.close.push(conn);
             return Ok(step);
         }
@@ -467,10 +464,7 @@ impl Room {
                 .humans
                 .get(&other)
                 .map_or_else(String::new, |h| h.name.clone());
-            self.mail.push((
-                id,
-                ServerMsg::Notice(format!("{name} is at home right now.")),
-            ));
+            self.mail.push((id, ServerMsg::AtHome(name)));
             return;
         }
         self.warp(id, at.place);

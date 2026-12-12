@@ -4,6 +4,7 @@
 pub mod draw;
 pub mod furniture;
 pub mod gait;
+pub mod i18n;
 pub mod input;
 pub mod probe;
 pub mod rooms;

@@ -296,33 +296,38 @@ impl Progress {
     }
 }
 
-/// What doing something at a prop trains, and how the button says it.
+/// What each prop trains and the words for doing it. A place makes a row
+/// apply only there.
+pub const ACTIVITIES: &[(Prop, Option<Place>, Stat, &str)] = &[
+    (Prop::Treadmill, None, Stat::Body, "Run on the treadmill"),
+    (Prop::WeightBench, None, Stat::Body, "Lift weights"),
+    (Prop::DumbbellRack, None, Stat::Body, "Curl dumbbells"),
+    (Prop::PunchBag, None, Stat::Body, "Hit the punch bag"),
+    (Prop::Mat, None, Stat::Body, "Stretch"),
+    (Prop::Rug, Some(Place::Bedroom), Stat::Body, "Do push-ups"),
+    (Prop::Path, None, Stat::Body, "Jog the path"),
+    (Prop::Bookshelf, None, Stat::Iq, "Read a book"),
+    (Prop::ReadingTable, None, Stat::Iq, "Study"),
+    (Prop::Desk, Some(Place::Bedroom), Stat::Iq, "Do homework"),
+    (Prop::SchoolDesk, None, Stat::Iq, "Do classwork"),
+    (Prop::Whiteboard, None, Stat::Iq, "Solve a problem at the board"),
+    (Prop::Lockers, None, Stat::Eq, "Chat at the lockers"),
+    (Prop::DanceFloor, None, Stat::Eq, "Dance"),
+    (Prop::Sofa, None, Stat::Eq, "Chat with people"),
+    (Prop::SnackTable, None, Stat::Eq, "Share snacks"),
+    (Prop::DjBooth, None, Stat::Eq, "Pick a song"),
+    (Prop::ClothesRack, None, Stat::Eq, "Shop with friends"),
+    (Prop::Fountain, None, Stat::Eq, "Hang out by the fountain"),
+    (Prop::Bench, Some(Place::Park), Stat::Eq, "Talk with someone"),
+    (Prop::Pond, None, Stat::Eq, "Feed the ducks"),
+];
+
+/// What using `prop` in `place` trains, and the words for it.
 pub fn activity(prop: Prop, place: Place) -> Option<(Stat, &'static str)> {
-    use Stat::{Body, Eq, Iq};
-    Some(match (prop, place) {
-        (Prop::Treadmill, _) => (Body, "Run on the treadmill"),
-        (Prop::WeightBench, _) => (Body, "Lift weights"),
-        (Prop::DumbbellRack, _) => (Body, "Curl dumbbells"),
-        (Prop::PunchBag, _) => (Body, "Hit the punch bag"),
-        (Prop::Mat, _) => (Body, "Stretch"),
-        (Prop::Rug, Place::Bedroom) => (Body, "Do push-ups"),
-        (Prop::Path, _) => (Body, "Jog the path"),
-        (Prop::Bookshelf, _) => (Iq, "Read a book"),
-        (Prop::ReadingTable, _) => (Iq, "Study"),
-        (Prop::Desk, Place::Bedroom) => (Iq, "Do homework"),
-        (Prop::SchoolDesk, _) => (Iq, "Do classwork"),
-        (Prop::Whiteboard, _) => (Iq, "Solve a problem at the board"),
-        (Prop::Lockers, _) => (Eq, "Chat at the lockers"),
-        (Prop::DanceFloor, _) => (Eq, "Dance"),
-        (Prop::Sofa, _) => (Eq, "Chat with people"),
-        (Prop::SnackTable, _) => (Eq, "Share snacks"),
-        (Prop::DjBooth, _) => (Eq, "Pick a song"),
-        (Prop::ClothesRack, _) => (Eq, "Shop with friends"),
-        (Prop::Fountain, _) => (Eq, "Hang out by the fountain"),
-        (Prop::Bench, Place::Park) => (Eq, "Talk with someone"),
-        (Prop::Pond, _) => (Eq, "Feed the ducks"),
-        _ => return None,
-    })
+    ACTIVITIES
+        .iter()
+        .find(|(p, at, ..)| *p == prop && at.is_none_or(|at| at == place))
+        .map(|&(_, _, stat, verb)| (stat, verb))
 }
 
 /// The nearest prop of `site` within reach of `pos` that trains a stat,

@@ -96,11 +96,11 @@ pub(crate) enum ServerMsg {
         ack: Tick,
         actors: Vec<ActorState>,
     },
-    /// A line for this player alone.
-    Notice(String),
-    /// Sent instead of a welcome when the room is full of players. The
-    /// socket closes after it.
-    Refused(String),
+    /// You asked to join this player, but they're in their bedroom.
+    AtHome(String),
+    /// Sent instead of a welcome when the room already has
+    /// `authority::MAX_PLAYERS`. The socket closes after it.
+    RoomFull,
     /// Sent to a socket whose player a newer socket resumed, just before it
     /// closes.
     Replaced,

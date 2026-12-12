@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use client::draw::{CLOTH, HAIR, SKIN};
+use client::i18n::{self, Locale, t, tf};
 use client::input::Key;
 use client::rooms;
 use game::rooms::Listing;
@@ -307,9 +308,9 @@ fn Choices<T: Copy + PartialEq + Send + Sync + 'static>(
 /// Each hairstyle's name, in `Paint::hairdo` order (see `bake_figures`).
 fn hairdos(female: bool) -> Vec<(u8, &'static str)> {
     let names = if female {
-        ["Long", "Buns", "Buzz cut"]
+        [t("Long"), t("Buns"), t("Buzz cut")]
     } else {
-        ["Side part", "Buzz cut", "Long"]
+        [t("Side part"), t("Buzz cut"), t("Long")]
     };
     names
         .into_iter()
@@ -344,7 +345,7 @@ fn Home(pending: Option<String>) -> impl IntoView {
     let enter = move |room: String| {
         let n = name.get_untracked().trim().to_owned();
         if n.is_empty() {
-            refused.set(Some("Pick a name first.".into()));
+            refused.set(Some(t("Pick a name first.").into()));
             return;
         }
         store::set_name(&n);
@@ -370,10 +371,24 @@ fn Home(pending: Option<String>) -> impl IntoView {
     view! {
         <main class="app home">
             <section class="lobby" data-testid="home">
+                <div class="row languages" data-testid="languages">
+                    {Locale::ALL.into_iter().map(|l| view! {
+                        <button class="small" class:on=i18n::current() == l
+                            on:click=move |_| {
+                                store::set_name(name.get_untracked().trim());
+                                store::set_look(&look.get_untracked());
+                                store::set_locale(l);
+                                if let Some(w) = web_sys::window() {
+                                    w.location().reload().ok();
+                                }
+                            }
+                        >{l.label()}</button>
+                    }).collect_view()}
+                </div>
                 <h1>"LifeSim"</h1>
-                <p class="note">"Go to school, the gym, the library, the mall, the park, or a party. What you do there, and the choices you make, shape who you become."</p>
+                <p class="note">{t("Go to school, the gym, the library, the mall, the park, or a party. What you do there, and the choices you make, shape who you become.")}</p>
                 <label class="row">
-                    <span class="label">"Your name"</span>
+                    <span class="label">{t("Your name")}</span>
                     <input
                         data-testid="name"
                         maxlength="24"
@@ -382,26 +397,26 @@ fn Home(pending: Option<String>) -> impl IntoView {
                     />
                 </label>
                 <div class="row">
-                    <span class="label">"You are"</span>
-                    <button class:on=move || !look.get().female on:click=move |_| look.update(|l| l.female = false)>"A boy"</button>
-                    <button class:on=move || look.get().female on:click=move |_| look.update(|l| l.female = true)>"A girl"</button>
+                    <span class="label">{t("You are")}</span>
+                    <button class:on=move || !look.get().female on:click=move |_| look.update(|l| l.female = false)>{t("A boy")}</button>
+                    <button class:on=move || look.get().female on:click=move |_| look.update(|l| l.female = true)>{t("A girl")}</button>
                 </div>
                 <div class="maker">
                     <Preview look/>
                     <div class="picks">
-                        <Swatches label="Skin" colors=&SKIN look field=|l| &mut l.skin/>
-                        <Swatches label="Hair" colors=&HAIR look field=|l| &mut l.hair/>
-                        <Choices label="Hairstyle" look
+                        <Swatches label=t("Skin") colors=&SKIN look field=|l| &mut l.skin/>
+                        <Swatches label=t("Hair") colors=&HAIR look field=|l| &mut l.hair/>
+                        <Choices label=t("Hairstyle") look
                             options=Signal::derive(move || hairdos(look.get().female))
                             get=|l| l.hairdo set=|l, v| l.hairdo = v/>
-                        <Choices label="Build" look
-                            options=Signal::derive(|| Build::ALL.into_iter().zip(["Slim", "Average", "Athletic", "Heavy"]).collect())
+                        <Choices label=t("Build") look
+                            options=Signal::derive(|| Build::ALL.into_iter().zip([t("Slim"), t("Average"), t("Athletic"), t("Heavy")]).collect())
                             get=|l| l.build set=|l, v| l.build = v/>
-                        <Choices label="Clothes" look
-                            options=Signal::derive(|| Style::ALL.into_iter().zip(["Casual", "Sporty", "Hoodie", "Preppy"]).collect())
+                        <Choices label=t("Clothes") look
+                            options=Signal::derive(|| Style::ALL.into_iter().zip([t("Casual"), t("Sporty"), t("Hoodie"), t("Preppy")]).collect())
                             get=|l| l.style set=|l, v| l.style = v/>
-                        <Swatches label="Top" colors=&CLOTH look field=|l| &mut l.top/>
-                        <Swatches label="Bottoms" colors=&CLOTH look field=|l| &mut l.bottom/>
+                        <Swatches label=t("Top") colors=&CLOTH look field=|l| &mut l.top/>
+                        <Swatches label=t("Bottoms") colors=&CLOTH look field=|l| &mut l.bottom/>
                     </div>
                 </div>
                 {pending.map(|room| {
@@ -409,30 +424,30 @@ fn Home(pending: Option<String>) -> impl IntoView {
                     view! {
                         <button class="start" data-testid="enter" disabled=move || !ready()
                             on:click=move |_| enter(r.clone())>
-                            {format!("Enter #{room}")}
+                            {tf("Enter #{room}", &[("room", &room)])}
                         </button>
                     }
                 })}
-                <h2>"New room"</h2>
+                <h2>{t("New room")}</h2>
                 <form class="row" on:submit=move |e: ev::SubmitEvent| { e.prevent_default(); create(); }>
                     <input
                         data-testid="new-room"
                         maxlength="64"
-                        placeholder="room name (optional)"
+                        placeholder=t("room name (optional)")
                         prop:value=move || draft.get()
                         on:input=move |e| draft.set(event_target_value(&e))
                     />
-                    <button type="submit" data-testid="create" disabled=move || !ready()>"Create"</button>
+                    <button type="submit" data-testid="create" disabled=move || !ready()>{t("Create")}</button>
                 </form>
                 <p class="refused" data-testid="home-refused">{move || refused.get()}</p>
                 <h2 data-testid="room-count">
-                    {move || listing.get().map_or_else(|| "Rooms".into(), |l| rooms::count_line(&l))}
+                    {move || listing.get().map_or_else(|| t("Rooms").into(), |l| rooms::count_line(&l))}
                 </h2>
                 <ul class="rooms" data-testid="rooms">
                     {move || {
                         let rooms = listing.get().map(|l| l.rooms).unwrap_or_default();
                         if rooms.is_empty() {
-                            let text = if unreachable.get() { "Can't reach the server." } else { "No rooms yet. Create one." };
+                            let text = if unreachable.get() { t("Can't reach the server.") } else { t("No rooms yet. Create one.") };
                             return view! { <li class="note">{text}</li> }.into_any();
                         }
                         rooms.into_iter().map(|r| {
@@ -443,7 +458,7 @@ fn Home(pending: Option<String>) -> impl IntoView {
                                     <span class="room-name">{format!("#{}", r.name)}</span>
                                     <span class="note">{line}</span>
                                     <button class="join" data-testid="join" disabled=move || !ready()
-                                        on:click=move |_| enter(n.clone())>"Join"</button>
+                                        on:click=move |_| enter(n.clone())>{t("Join")}</button>
                                 </li>
                             }
                         }).collect_view().into_any()
@@ -590,7 +605,7 @@ fn RoomView(room: String) -> impl IntoView {
             {move || match ui.screen.get() {
                 Screen::Connecting => view! {
                     <section class="center" data-testid="connecting">
-                        {format!("Connecting to #{room_label}…")}
+                        {tf("Connecting to #{room}…", &[("room", &room_label)])}
                     </section>
                 }.into_any(),
                 Screen::Game => view! { <Hud sv ui/> }.into_any(),
@@ -612,24 +627,24 @@ fn Hud(sv: Sv, ui: Ui) -> impl IntoView {
     let hud = move || ui.hud.get();
     view! {
         <header class="topbar">
-            <span class="place" data-testid="place">{move || place().map(Place::name)}</span>
-            <span class="score" data-testid="score" title="Your score">
+            <span class="place" data-testid="place">{move || place().map(|p| t(p.name()))}</span>
+            <span class="score" data-testid="score" title=t("Your score")>
                 {move || hud().map(|h| format!("★ {}", h.score))}
             </span>
-            <button class="small" data-testid="say-open" on:click=move |_| open_say(ui, !ui.say.get_untracked())>"💬 Say (T)"</button>
-            <button class="small" data-testid="journal-open" on:click=move |_| open_journal(ui, true)>"Journal (J)"</button>
+            <button class="small" data-testid="say-open" on:click=move |_| open_say(ui, !ui.say.get_untracked())>{t("💬 Say (T)")}</button>
+            <button class="small" data-testid="journal-open" on:click=move |_| open_journal(ui, true)>{t("Journal (J)")}</button>
             <button class="go" data-testid="go" on:click=move |_| open_warp(ui, !ui.warp.get_untracked())>
-                "Go to… (G)"
+                {t("Go to… (G)")}
             </button>
-            <button class="small" on:click=move |_| sv.with_value(play::leave_room)>"Leave"</button>
+            <button class="small" on:click=move |_| sv.with_value(play::leave_room)>{t("Leave")}</button>
         </header>
         <ul class="stats" data-testid="stats">
             {move || hud().map(|h| Stat::ALL.into_iter().map(|s| {
                 let v = h.stats.get(s);
                 let held = h.setbacks.iter().find(|b| b.stat == s).map(|b| b.times);
                 view! {
-                    <li class:held=held.is_some() title=held.map(|t| format!("Setback: gains halved the next {t} times"))>
-                        <b>{s.name()}</b>
+                    <li class:held=held.is_some() title=held.map(|n| tf("Setback: gains halved the next {n} times", &[("n", &n)]))>
+                        <b>{t(s.name())}</b>
                         <span class="bar"><i style=format!("width: {v}%")></i></span>
                         <span>{v}</span>
                         {held.map(|t| view! { <em>{format!("⬇{t}")}</em> })}
@@ -662,7 +677,7 @@ fn Hud(sv: Sv, ui: Ui) -> impl IntoView {
                     {Phrase::ALL.into_iter().enumerate().map(|(i, p)| view! {
                         <button on:click=move |_| express(sv, ui, Expression::Say(p))>
                             <b>{i + 1}</b>
-                            {p.text()}
+                            {t(p.text())}
                         </button>
                     }).collect_view()}
                 </div>
@@ -673,7 +688,7 @@ fn Hud(sv: Sv, ui: Ui) -> impl IntoView {
                             on:click=move |_| express(sv, ui, Expression::Emote(e))
                         >
                             <span class="icon">{e.icon()}</span>
-                            {e.name()}
+                            {t(e.name())}
                             {(e == Emote::HighFive).then_some(" (H)")}
                         </button>
                     }).collect_view()}
@@ -688,15 +703,15 @@ fn Hud(sv: Sv, ui: Ui) -> impl IntoView {
                     <li class:here=p.here class:away=!p.online class:friend=p.friends>
                         <span class="who">
                             {p.friends.then_some("💛 ")}
-                            {format!("{} · {}", p.name, if p.place == Place::Bedroom { "at home" } else { p.place.name() })}
+                            {format!("{} · {}", p.name, if p.place == Place::Bedroom { t("at home") } else { t(p.place.name()) })}
                         </span>
                         {(!p.friends && p.points > 0).then(|| view! {
-                            <span class="meter" title="Friendship"><i style=format!("width: {meter}%")></i></span>
+                            <span class="meter" title=t("Friendship")><i style=format!("width: {meter}%")></i></span>
                         })}
                         {p.joinable.then(|| view! {
                             <button class="small join" on:click=move |_| {
                                 sv.with_value(|sh| sh.borrow().act(Action::Join(id)));
-                            }>"Join"</button>
+                            }>{t("Join")}</button>
                         })}
                     </li>
                 }
@@ -704,7 +719,7 @@ fn Hud(sv: Sv, ui: Ui) -> impl IntoView {
         </ul>
         <Show when=move || ui.warp.get()>
             <section class="warp" data-testid="warp">
-                <h2>"Where to?"</h2>
+                <h2>{t("Where to?")}</h2>
                 <div class="places">
                     {Place::ALL.into_iter().enumerate().map(|(i, p)| view! {
                         <button
@@ -713,23 +728,23 @@ fn Hud(sv: Sv, ui: Ui) -> impl IntoView {
                             on:click=move |_| warp(sv, ui, p)
                         >
                             <b>{format!("{}", i + 1)}</b>
-                            {p.name()}
+                            {t(p.name())}
                         </button>
                     }).collect_view()}
                 </div>
-                <button class="small" on:click=move |_| ui.warp.set(false)>"Close"</button>
+                <button class="small" on:click=move |_| ui.warp.set(false)>{t("Close")}</button>
             </section>
         </Show>
-        <p class="hint">"WASD walk · mouse turns (click to look) · F talk or use · T say · H high five · J journal · G go somewhere"</p>
+        <p class="hint">{t("WASD walk · mouse turns (click to look) · F talk or use · T say · H high five · J journal · G go somewhere")}</p>
     }
 }
 
 fn verdict_title(v: Verdict, important: bool) -> &'static str {
     match (v, important) {
-        (Verdict::Good, _) => "Good call!",
-        (Verdict::Okay, _) => "Okay, but not the best",
-        (Verdict::Wrong, false) => "Not a good choice",
-        (Verdict::Wrong, true) => "Big mistake",
+        (Verdict::Good, _) => t("Good call!"),
+        (Verdict::Okay, _) => t("Okay, but not the best"),
+        (Verdict::Wrong, false) => t("Not a good choice"),
+        (Verdict::Wrong, true) => t("Big mistake"),
     }
 }
 
@@ -756,14 +771,14 @@ fn CardView(sv: Sv, ui: Ui) -> impl IntoView {
         match ui.card.get()? {
         Card::Ask { scenario, .. } => Some(view! {
             <section class="card ask" data-testid="card-ask">
-                <p class="who">{scenario.who}</p>
-                {scenario.important.then(|| view! { <p class="flag">"Important"</p> })}
-                <p class="prompt">{scenario.prompt}</p>
+                <p class="who">{t(scenario.who)}</p>
+                {scenario.important.then(|| view! { <p class="flag">{t("Important")}</p> })}
+                <p class="prompt">{t(scenario.prompt)}</p>
                 <div class="choices">
                     {scenario.choices.iter().enumerate().map(|(i, c)| view! {
                         <button data-testid=format!("choice-{i}") on:click=move |_| answer(sv, ui, i)>
                             <b>{i + 1}</b>
-                            {c.text}
+                            {t(c.text)}
                         </button>
                     }).collect_view()}
                 </div>
@@ -777,20 +792,20 @@ fn CardView(sv: Sv, ui: Ui) -> impl IntoView {
             Some(view! {
                 <section class=format!("card told {}", verdict_class(choice.verdict)) data-testid="card-told">
                     <h2>{verdict_title(choice.verdict, scenario.important)}</h2>
-                    <p class="delta" data-testid="delta">{format!("{} points", signed(total))}</p>
-                    <p class="you">{format!("You: {}", choice.text)}</p>
-                    <p class="why">{choice.explain}</p>
+                    <p class="delta" data-testid="delta">{tf("{n} points", &[("n", &signed(total))])}</p>
+                    <p class="you">{tf("You: {choice}", &[("choice", &t(choice.text))])}</p>
+                    <p class="why">{t(choice.explain)}</p>
                     <ul class="changes">
                         {o.stats.iter().filter(|(_, d)| *d != 0).map(|(s, d)| view! {
-                            <li>{format!("{} {}", s.name(), signed(*d))}</li>
+                            <li>{format!("{} {}", t(s.name()), signed(*d))}</li>
                         }).collect_view()}
                         {choice.setback.map(|b| view! {
                             <li class="setback">
-                                {format!("Setback: {} gains halved the next {} times you train it", b.stat.name(), b.times)}
+                                {tf("Setback: {stat} gains halved the next {n} times you train it", &[("stat", &t(b.stat.name())), ("n", &b.times)])}
                             </li>
                         })}
                     </ul>
-                    <button class="go" data-testid="card-close" on:click=move |_| ui.card.set(None)>"Got it"</button>
+                    <button class="go" data-testid="card-close" on:click=move |_| ui.card.set(None)>{t("Got it")}</button>
                 </section>
             }.into_any())
         }
@@ -809,9 +824,9 @@ fn Journal(ui: Ui) -> impl IntoView {
     };
     view! {
         <section class="journal" data-testid="journal">
-            <h2>"Journal"</h2>
+            <h2>{t("Journal")}</h2>
             {move || entries().is_empty().then(|| view! {
-                <p class="empty">"Nothing yet. Look for people with a yellow ! over their head."</p>
+                <p class="empty">{t("Nothing yet. Look for people with a yellow ! over their head.")}</p>
             })}
             <ol>
                 {move || entries().into_iter().rev().filter_map(|e| {
@@ -824,14 +839,14 @@ fn Journal(ui: Ui) -> impl IntoView {
                                 <b>{verdict_title(choice.verdict, scenario.important)}</b>
                                 <span>{signed(points)}</span>
                             </p>
-                            <p class="prompt">{scenario.prompt}</p>
-                            <p class="you">{format!("You: {}", choice.text)}</p>
-                            <p class="why">{choice.explain}</p>
+                            <p class="prompt">{t(scenario.prompt)}</p>
+                            <p class="you">{tf("You: {choice}", &[("choice", &t(choice.text))])}</p>
+                            <p class="why">{t(choice.explain)}</p>
                         </li>
                     })
                 }).collect_view()}
             </ol>
-            <button class="small" on:click=move |_| ui.journal.set(false)>"Close (J)"</button>
+            <button class="small" on:click=move |_| ui.journal.set(false)>{t("Close (J)")}</button>
         </section>
     }
 }

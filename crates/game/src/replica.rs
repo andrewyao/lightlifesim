@@ -31,7 +31,8 @@ const MAX_QUEUE: usize = 256;
 /// Something the room said once, for the HUD to show.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
-    Notice(String),
+    AtHome(String),
+    RoomFull,
     Arrived(Place),
     Answered(Outcome),
     Trained {
@@ -212,7 +213,8 @@ impl Replica {
     pub fn receive(&mut self, bytes: &[u8], now_ms: f64) -> Result<(), WireError> {
         match wire::decode_server(bytes)? {
             ServerMsg::Welcome { .. } | ServerMsg::Full => return Err(WireError::Unexpected),
-            ServerMsg::Refused(why) | ServerMsg::Notice(why) => self.push(Event::Notice(why)),
+            ServerMsg::AtHome(name) => self.push(Event::AtHome(name)),
+            ServerMsg::RoomFull => self.push(Event::RoomFull),
             ServerMsg::Progress(p) => self.progress = Some(p),
             ServerMsg::Offers(o) => self.offers = o,
             ServerMsg::Arrived(place) => {

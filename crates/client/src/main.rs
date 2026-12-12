@@ -18,6 +18,14 @@ mod store;
 #[cfg(target_arch = "wasm32")]
 fn main() {
     console_error_panic_hook::set_once();
+    let locale = store::locale();
+    client::i18n::set(locale);
+    if let Some(html) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.document_element())
+    {
+        html.set_attribute("lang", locale.code()).ok();
+    }
     assets::start();
     leptos::mount::mount_to_body(app::App);
 }

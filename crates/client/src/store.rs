@@ -1,12 +1,14 @@
 //! What this browser keeps between visits, in `localStorage`: your name,
-//! how your avatar looks, and your progress.
+//! how your avatar looks, your progress, and your language.
 
+use client::i18n::Locale;
 use game::{Look, PlayerId, Progress};
 
 const NAME: &str = "lifesim.name";
 const LOOK: &str = "lifesim.look";
 const PROGRESS: &str = "lifesim.progress";
 const PLAYER: &str = "lifesim.player";
+const LOCALE: &str = "lifesim.locale";
 
 fn local() -> Option<web_sys::Storage> {
     web_sys::window()?.local_storage().ok().flatten()
@@ -70,4 +72,17 @@ pub fn set_progress(p: &Progress) {
     if let Ok(json) = serde_json::to_string(p) {
         put(PROGRESS, &json);
     }
+}
+
+/// The language picked on the home page, or else the browser's own.
+pub fn locale() -> Locale {
+    let saved = get(LOCALE).and_then(|code| Locale::ALL.into_iter().find(|l| l.code() == code));
+    saved.unwrap_or_else(|| {
+        let tag = web_sys::window().and_then(|w| w.navigator().language());
+        Locale::from_tag(&tag.unwrap_or_default())
+    })
+}
+
+pub fn set_locale(locale: Locale) {
+    put(LOCALE, locale.code());
 }

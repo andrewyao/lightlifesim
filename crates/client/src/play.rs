@@ -5,6 +5,7 @@
 //! input clock, so a background tab whose rAF is throttled still tracks the
 //! room. rAF only draws.
 
+use client::i18n::{t, tf};
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
@@ -80,8 +81,8 @@ const BUBBLE_MS: f64 = 3000.0;
 /// What a bubble says for an expression.
 pub fn bubble_text(what: Expression) -> String {
     match what {
-        Expression::Say(p) => p.text().to_owned(),
-        Expression::Emote(e) => format!("{} {}", e.icon(), e.name()),
+        Expression::Say(p) => t(p.text()).to_owned(),
+        Expression::Emote(e) => format!("{} {}", e.icon(), t(e.name())),
     }
 }
 
@@ -220,10 +221,12 @@ impl Play {
             Err(_) => return false,
             Ok(Got::Welcome) => self.align = true,
             Ok(Got::Full) => {
-                crate::collab::leave_notice(&format!(
-                    "The server is running its limit of {} rooms, so #{} could not start.",
-                    game::rooms::MAX_ROOMS,
-                    self.session.room
+                crate::collab::leave_notice(&tf(
+                    "The server is running its limit of {max} rooms, so #{room} could not start.",
+                    &[
+                        ("max", &game::rooms::MAX_ROOMS),
+                        ("room", &self.session.room),
+                    ],
                 ));
                 crate::collab::go_home();
                 return true;
@@ -237,8 +240,17 @@ impl Play {
             .unwrap_or_default();
         for e in events {
             match e {
-                Event::Notice(text) => self.toast(text, now),
-                Event::Arrived(place) => self.toast(place.arrival().into(), now),
+                Event::AtHome(name) => {
+                    self.toast(tf("{name} is at home right now.", &[("name", &name)]), now);
+                }
+                Event::RoomFull => {
+                    let max = game::MAX_PLAYERS;
+                    self.toast(
+                        tf("This room already has {max} players.", &[("max", &max)]),
+                        now,
+                    );
+                }
+                Event::Arrived(place) => self.toast(t(place.arrival()).into(), now),
                 Event::Trained { stat, gain } => self.toast(trained(stat, gain), now),
                 Event::Answered(o) => self.told = Some(Card::Told(o)),
                 Event::Expressed { who, what } => {
@@ -247,7 +259,10 @@ impl Play {
                     self.gaits.express(who, what, now);
                 }
                 Event::Befriended(name) => {
-                    self.toast(format!("You and {name} are friends now! 💛"), now);
+                    self.toast(
+                        tf("You and {name} are friends now! 💛", &[("name", &name)]),
+                        now,
+                    );
                 }
             }
         }
@@ -373,8 +388,8 @@ impl Play {
 
 fn trained(stat: Stat, gain: i32) -> String {
     match gain {
-        0 => format!("No {} gained this time.", stat.name()),
-        g => format!("+{g} {}", stat.name()),
+        0 => tf("No {stat} gained this time.", &[("stat", &t(stat.name()))]),
+        g => format!("+{g} {}", t(stat.name())),
     }
 }
 
@@ -387,8 +402,8 @@ fn hud(view: &ViewState<'_>) -> Option<Hud> {
         stats: progress.stats,
         setbacks: progress.setbacks.clone(),
         nearby: view.nearby().map(|n| match n {
-            Nearby::Talk { scenario, .. } => format!("Talk · {}", scenario.who),
-            Nearby::Use { verb, .. } => verb.to_owned(),
+            Nearby::Talk { scenario, .. } => tf("Talk · {who}", &[("who", &t(scenario.who))]),
+            Nearby::Use { verb, .. } => t(verb).to_owned(),
         }),
         place: me.at.place,
         players: view

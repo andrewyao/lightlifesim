@@ -3,6 +3,8 @@
 
 use game::rooms::{Listed, Listing, Stage};
 
+use crate::i18n::{t, tf};
+
 /// The longest room name the servers take: `^[a-z0-9-]{1,64}$`.
 const MAX_ROOM: usize = 64;
 
@@ -31,11 +33,14 @@ pub fn random_room(n: u32) -> String {
 /// Why Create would be refused for `name` right now.
 pub fn create_blocked(listing: &Listing, name: &str) -> Option<String> {
     if listing.rooms.iter().any(|r| r.name == name) {
-        Some(format!("#{name} already exists. Join it below."))
+        Some(tf(
+            "#{room} already exists. Join it below.",
+            &[("room", &name)],
+        ))
     } else if listing.full {
-        Some(format!(
-            "The server is running its limit of {} rooms. Join one below.",
-            listing.max
+        Some(tf(
+            "The server is running its limit of {max} rooms. Join one below.",
+            &[("max", &listing.max)],
         ))
     } else {
         None
@@ -46,23 +51,32 @@ pub fn create_blocked(listing: &Listing, name: &str) -> Option<String> {
 pub fn room_line(r: &Listed) -> String {
     let s = &r.summary;
     let players = match s.players {
-        1 => "1 player".to_owned(),
-        n => format!("{n} players"),
+        1 => t("1 player").to_owned(),
+        n => tf("{n} players", &[("n", &n)]),
     };
     let stage = match s.stage {
-        Stage::Lobby => "in the lobby",
-        Stage::Playing => "playing",
-        Stage::Results => "between rounds",
+        Stage::Lobby => t("in the lobby"),
+        Stage::Playing => t("playing"),
+        Stage::Results => t("between rounds"),
     };
     match &s.host {
-        Some(host) => format!("{players}, {stage}, host {host}"),
-        None => format!("{players}, {stage}"),
+        Some(host) => tf(
+            "{players}, {stage}, host {host}",
+            &[("players", &players), ("stage", &stage), ("host", host)],
+        ),
+        None => tf(
+            "{players}, {stage}",
+            &[("players", &players), ("stage", &stage)],
+        ),
     }
 }
 
 /// The room list's heading, with its count against the cap.
 pub fn count_line(listing: &Listing) -> String {
-    format!("Rooms ({}/{})", listing.rooms.len(), listing.max)
+    tf(
+        "Rooms ({n}/{max})",
+        &[("n", &listing.rooms.len()), ("max", &listing.max)],
+    )
 }
 
 #[cfg(test)]
