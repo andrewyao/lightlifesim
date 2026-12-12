@@ -2,8 +2,8 @@
 //! camera behind you. Pure, so native examples render the same scene the
 //! browser does.
 
-use engine::figure::{Character, Cut, Figure, Outfit, Paint, Pose};
-use engine::{Environment, FollowCamera, Grade, Instance, Material, OrbitCamera, Shape};
+use lightrender::figure::{Character, Cut, Figure, Outfit, Paint, Pose};
+use lightrender::{Environment, FollowCamera, Grade, Instance, Material, OrbitCamera, Shape};
 use game::model::{Build, Style};
 use game::{ActorId, ActorState, Body, Kind, Look, Place, Site, ViewState, Where};
 use glam::Vec3;
@@ -76,7 +76,7 @@ pub fn figure_of(look: Look, feet: Vec3, yaw: f32, pose: Pose) -> Figure {
     }
 }
 
-/// How much taller than the figures were baked (`engine::AVATAR_HEIGHT`)
+/// How much taller than the figures were baked (`lightrender::AVATAR_HEIGHT`)
 /// people stand: about 1.6 m, a 14 year old.
 pub const PERSON_SCALE: f32 = 1.63;
 
@@ -322,8 +322,8 @@ pub struct Frame {
 }
 
 impl Frame {
-    pub fn scene(&self, seconds: f32) -> engine::SceneDraw<'_> {
-        engine::SceneDraw {
+    pub fn scene(&self, seconds: f32) -> lightrender::SceneDraw<'_> {
+        lightrender::SceneDraw {
             instances: &self.instances,
             models: &[],
             figures: &self.figures,
@@ -344,7 +344,7 @@ pub fn portrait(
     gaits: &mut Gaits,
     now: f64,
     aspect: f32,
-) -> (engine::View, Frame) {
+) -> (lightrender::View, Frame) {
     let site = Where::bedroom(0).site();
     let body = Body {
         pos: site.center,
@@ -406,7 +406,7 @@ pub fn paint(view: &ViewState<'_>, gaits: &Gaits, eye: Vec3) -> Frame {
 
 /// Where `p` shows on screen from `camera`, as fractions of the width from
 /// the left and the height from the top; `None` behind the camera.
-pub fn on_screen(camera: &engine::View, p: Vec3) -> Option<(f32, f32)> {
+pub fn on_screen(camera: &lightrender::View, p: Vec3) -> Option<(f32, f32)> {
     let clip = camera.proj * camera.view * p.extend(1.0);
     if clip.w <= 0.01 {
         return None;

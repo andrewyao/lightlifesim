@@ -190,7 +190,7 @@ pub struct Play {
     align: bool,
     /// Last frame you were on the street, between places.
     walking: bool,
-    pub gpu: Option<engine::Gpu>,
+    pub gpu: Option<lightrender::Gpu>,
     pub gpu_status: String,
     pub canvas: Option<HtmlCanvasElement>,
     toasts: Vec<Toast>,
@@ -445,7 +445,7 @@ impl Play {
             self.controls.intent().1,
             self.controls.look(),
         );
-        let cam = engine::FollowCamera {
+        let cam = lightrender::FollowCamera {
             distance: match trip {
                 Some(_) => cam.distance,
                 None => cam.free_distance(|a, b| draw::clip(&site, a, b)),

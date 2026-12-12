@@ -1,7 +1,7 @@
 //! How each prop looks: a handful of the engine's shapes, laid out facing
 //! south (-z) as `game::Prop` says, then turned and moved into place.
 
-use engine::{Instance, Material, Shape};
+use lightrender::{Instance, Material, Shape};
 use game::{Placed, Prop, Vec2};
 use glam::{Quat, Vec3};
 

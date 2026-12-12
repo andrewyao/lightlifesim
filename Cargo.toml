@@ -1,6 +1,10 @@
 [workspace]
 resolver = "3"
-members = ["crates/game", "crates/server", "crates/engine", "crates/client", "crates/cloudflare"]
+members = ["crates/game", "crates/server", "crates/art", "crates/client", "crates/cloudflare"]
+
+[workspace.dependencies]
+# The renderer shared with lightandseek and lightandexplore.
+lightrender = { path = "../lightrender/crates/lightrender" }
 
 [workspace.package]
 edition = "2024"

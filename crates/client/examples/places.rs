@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use client::draw::{self, ease_eye, follow};
 use client::gait::Gaits;
-use engine::{Offscreen, write_png};
+use lightrender::{Offscreen, write_png};
 use game::{ActorId, ActorState, Body, Kind, Look, Place, Vec2, ViewState, Where};
 
 const SHOT: [u32; 2] = [480, 300];
@@ -15,7 +15,7 @@ const COLS: u32 = 4;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out = PathBuf::from(std::env::args().nth(1).ok_or("usage: places <out.png>")?);
-    let mut off = Offscreen::new(SHOT)?;
+    let mut off = Offscreen::new(art::installed(), SHOT)?;
     let rows = (Place::ALL.len() as u32).div_ceil(COLS);
     let width = COLS * SHOT[0];
     let mut sheet = vec![0u8; (width * SHOT[1] * rows * 4) as usize];
@@ -70,7 +70,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut gaits = Gaits::default();
         gaits.update(view.me.iter().chain(view.others.iter()), 0.0);
         let cam = follow(body, ease_eye(None, 0.0, 0.0), body.yaw, 0.0);
-        let cam = engine::FollowCamera {
+        let cam = lightrender::FollowCamera {
             distance: cam.free_distance(|a, b| draw::clip(&site, a, b)),
             ..cam
         };

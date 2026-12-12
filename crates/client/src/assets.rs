@@ -1,10 +1,11 @@
-//! The engine's people, animals, and models, fetched apart from the wasm.
+//! The people and animals (`art`), fetched apart from the wasm.
 //! `start` runs as the page opens, so they come down while you pick a hero;
 //! a room awaits `ready` before it makes its `Gpu`.
 
 use std::cell::RefCell;
 
-use engine::assets::{self, Files, Installed, URLS};
+use art::{Files, URLS};
+use lightrender::assets::Installed;
 use js_sys::{ArrayBuffer, Promise, Uint8Array};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{JsFuture, future_to_promise};
@@ -20,7 +21,7 @@ thread_local! {
     static STATE: RefCell<State> = const { RefCell::new(State::Idle) };
 }
 
-/// Starts all four downloads at once, unless they are under way or done.
+/// Starts both downloads at once, unless they are under way or done.
 pub fn start() {
     STATE.with_borrow_mut(|s| {
         if matches!(s, State::Idle) {
@@ -29,7 +30,7 @@ pub fn start() {
     });
 }
 
-/// The assets, installed into the engine. A failure forgets the downloads,
+/// The assets, installed into the renderer. A failure forgets the downloads,
 /// so the next call fetches them again.
 pub async fn ready() -> Result<Installed, String> {
     start();
@@ -49,13 +50,9 @@ pub async fn ready() -> Result<Installed, String> {
 async fn install(pending: Files<Promise>) -> Result<Installed, String> {
     let figures = bytes(&pending.figures).await?;
     let beasts = bytes(&pending.beasts).await?;
-    let props = bytes(&pending.props).await?;
-    let weapons = bytes(&pending.weapons).await?;
-    assets::install(Files {
+    art::install(Files {
         figures: &figures[..],
         beasts: &beasts[..],
-        props: &props[..],
-        weapons: &weapons[..],
     })
     .map_err(|e| format!("bad asset: {e:?}"))
 }

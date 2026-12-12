@@ -22,7 +22,7 @@ const DRAG: f32 = 0.012;
 
 #[derive(Default)]
 struct State {
-    gpu: Option<engine::Gpu>,
+    gpu: Option<lightrender::Gpu>,
     gaits: Gaits,
     yaw: f32,
     last: Option<f64>,
@@ -50,7 +50,7 @@ pub fn Preview(look: RwSignal<Look>) -> impl IntoView {
             let Ok(installed) = crate::assets::ready().await else {
                 return;
             };
-            let Ok(gpu) = engine::Gpu::from_canvas(el, installed).await else {
+            let Ok(gpu) = lightrender::Gpu::from_canvas(el, installed).await else {
                 return;
             };
             s.borrow_mut().gpu = Some(gpu);

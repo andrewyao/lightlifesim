@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use engine::figure::{Act, Acting, Character, Pose, cycles_per_metre};
+use lightrender::figure::{Act, Acting, Character, Pose, cycles_per_metre};
 use game::{ActorId, ActorState, Emote, Expression, Vec2};
 
 const MAX_GAP_MS: f64 = 100.0;
@@ -156,6 +156,7 @@ mod tests {
 
     #[test]
     fn an_emote_eases_in_plays_and_wears_off() {
+        art::installed();
         let mut g = Gaits::default();
         let me = at(0.0);
         g.update(std::iter::once(&me), 0.0);
@@ -169,7 +170,7 @@ mod tests {
         );
         g.update(std::iter::once(&me), 2000.0);
         let mid = act(&g).expect("dancing");
-        assert_eq!((mid.act, mid.weight), (engine::figure::Act::Dance, 1.0));
+        assert_eq!((mid.act, mid.weight), (lightrender::figure::Act::Dance, 1.0));
         assert!((mid.seconds - 2.0).abs() < 1e-3);
         g.update(std::iter::once(&me), 6000.0);
         assert_eq!(act(&g), None, "over");
@@ -177,6 +178,7 @@ mod tests {
 
     #[test]
     fn walking_speeds_the_gait_up_and_a_warp_does_not() {
+        art::installed();
         let mut g = Gaits::default();
         for i in 0..20 {
             g.update([at(i as f32 * 0.2)].iter(), f64::from(i) * 50.0);

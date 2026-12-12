@@ -1,0 +1,19 @@
+[package]
+name = "art"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+lightrender.workspace = true
+
+[dev-dependencies]
+glam = "0.34"
+gltf = { version = "1.4.1", default-features = false, features = ["names", "utils"] }
+meshopt = "0.7.0"
+png = "0.18"
+
+[lints]
+workspace = true

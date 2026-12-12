@@ -2,14 +2,14 @@
 
 A multiplayer, third-person life simulator for kids and teens. You start in your bedroom and warp to the library, gym, school, mall, park, or a party. What you do there shapes who you become. Friends can play together in the same room.
 
-The game is built the same way as `../lightandexplore`. It's a Rust workspace with a wgpu renderer and a Leptos client compiled to wasm. An authoritative room server runs natively and on Cloudflare Durable Objects.
+The game is built the same way as `../lightandexplore`. It's a Rust workspace with a wgpu renderer (lightrender) and a Leptos client compiled to wasm. An authoritative room server runs natively and on Cloudflare Durable Objects.
 
 ## Crates
 
 | Crate | What it does |
 |---|---|
 | `crates/game` | Rules, places, and the sync protocol. It has no I/O, so whole sessions run headless in tests. |
-| `crates/engine` | The renderer, copied from lightandexplore at `a0792e0`. |
+| `crates/art` | The people and animals it installs into [lightrender](https://github.com/andrewyao/lightrender), the renderer it shares with lightandseek and lightandexplore, and the bake that makes the people. |
 | `crates/client` | The browser app. Its pure modules in `lib.rs` are also tested on the host. |
 | `crates/server` | An axum and tokio room server, used for development. |
 | `crates/cloudflare` | The Worker plus `Room` and `Directory` Durable Objects, used in production. |

@@ -20,12 +20,7 @@ fn main() {
         "cargo::rustc-env=LIGHTSEEK_FIGURES={}",
         dir.join(figures).display()
     );
-    for (key, file) in [
-        ("FIGURES", figures),
-        ("BEASTS", "beasts.bin"),
-        ("PROPS", "props.bin"),
-        ("WEAPONS", "weapons.bin"),
-    ] {
+    for (key, file) in [("FIGURES", figures), ("BEASTS", "beasts.bin")] {
         let path = dir.join(file);
         println!("cargo::rerun-if-changed={}", path.display());
         let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));

@@ -6,7 +6,7 @@
 //! left, houses stand on both sides, and side streets cross your way at
 //! zebra crossings. The place you are headed for closes the street's end.
 
-use engine::{Environment, Instance, Material, Shape};
+use lightrender::{Environment, Instance, Material, Shape};
 use game::physics::WALK_SPEED;
 use game::{Body, Place, Placed, Prop, Vec2, Way};
 use glam::Vec3;

@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use client::draw;
 use client::gait::Gaits;
-use engine::{Offscreen, write_png};
+use lightrender::{Offscreen, write_png};
 use game::{Build, Look, Style};
 
 const SHOT: [u32; 2] = [200, 300];
@@ -21,7 +21,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .ok_or("usage: avatars <out.png> [yaw]")?,
     );
     let yaw: f32 = std::env::args().nth(2).map_or(Ok(0.0), |y| y.parse())?;
-    let mut off = Offscreen::new(SHOT)?;
+    let mut off = Offscreen::new(art::installed(), SHOT)?;
     let cols = Style::ALL.len() as u32;
     let rows = 2 * Build::ALL.len() as u32;
     let width = cols * SHOT[0];

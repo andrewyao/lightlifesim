@@ -105,7 +105,7 @@ impl Controls {
     pub fn turn(&mut self, dx_px: f64, dy_px: f64) {
         self.set_yaw(self.yaw - dx_px as f32 * TURN_PER_PX);
         self.look = (self.look - dy_px as f32 * TURN_PER_PX)
-            .clamp(engine::camera::LOOK_DOWN, engine::camera::LOOK_UP);
+            .clamp(lightrender::camera::LOOK_DOWN, lightrender::camera::LOOK_UP);
     }
 
     pub fn look(&self) -> f32 {

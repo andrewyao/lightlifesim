@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Downloads the two free Quaternius packs that crates/engine/assets/figures.bin
+# Downloads the two free Quaternius packs that crates/art/assets/figures.bin
 # is baked from, checks them against pinned hashes, and runs the bake.
 #
 # Both packs are CC0 1.0 (public domain), so the baked figures.bin is
@@ -14,7 +14,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CACHE="$ROOT/target/quaternius"
-OUT="$ROOT/crates/engine/assets/figures.bin"
+OUT="$ROOT/crates/art/assets/figures.bin"
 UA="Mozilla/5.0 (lifesim asset fetch)"
 
 # itch.io slug, file name, sha256 of the zip the current figures.bin was baked from.
@@ -85,7 +85,7 @@ UAL="$WORK/Universal Animation Library[Standard]/Unreal-Godot"
 UBC="$WORK/Universal Base Characters[Standard]"
 
 echo "==> Baking $OUT"
-(cd "$ROOT" && cargo run --release -p engine --example bake_figures -- \
+(cd "$ROOT" && cargo run --release -p art --example bake_figures -- \
   "$UAL/UAL1_Standard.glb" \
   "$UAL/UAL1_Standard_RM.glb" \
   "$UBC" \

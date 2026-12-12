@@ -1,9 +1,9 @@
 //! Bakes the player figures into the compact `assets/figures.bin` that
-//! `engine::figure` reads.
+//! `lightrender::figure` reads.
 //!
-//! cargo run -p engine --example bake_figures -- \
+//! cargo run -p art --example bake_figures -- \
 //!     UAL1_Standard.glb UAL1_Standard_RM.glb \
-//!     "Universal Base Characters[Standard]" crates/engine/assets/figures.bin
+//!     "Universal Base Characters[Standard]" crates/art/assets/figures.bin
 //!
 //! The Quaternius Universal Animation Library supplies the clips: the
 //! in-place file the poses, the root-motion (`_RM`) file how far each loop
@@ -22,7 +22,7 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
-use engine::figure::part;
+use lightrender::figure::part;
 use glam::{Mat4, Quat, Vec3};
 use gltf::animation::Interpolation;
 use gltf::animation::util::ReadOutputs;
@@ -145,7 +145,7 @@ fn main() -> Result<()> {
         .primitives()
         .map(|p| (p, WHOLE, part::AS_IS))
         .collect();
-    let scale = engine::AVATAR_HEIGHT / height(&read_mesh(&in_place, &rig, &whole, None)?.0);
+    let scale = lightrender::AVATAR_HEIGHT / height(&read_mesh(&in_place, &rig, &whole, None)?.0);
     let mut clips = Vec::new();
     for name in CLIPS {
         let mut clip = rig.sample(&in_place, name)?;
@@ -200,7 +200,7 @@ fn main() -> Result<()> {
             }
         }
         let (mut verts, mut indices) = read_body(&doc, &own)?;
-        let own_scale = engine::AVATAR_HEIGHT / height(&verts);
+        let own_scale = lightrender::AVATAR_HEIGHT / height(&verts);
         for (k, hairdo) in hairdos.iter().enumerate() {
             let hair = open(&kit.join(HAIR_DIR).join(format!("{hairdo}.gltf")))?;
             let theirs = Rig::read(&hair)?;
@@ -1106,11 +1106,11 @@ fn blob<'a>(doc: &'a Gltf, _: gltf::Buffer<'_>) -> Option<&'a [u8]> {
     doc.blob.as_deref()
 }
 
-/// An LSFG file, version 2: one mesh per body.
+/// An LSFG file, version 4: one mesh per body, each vertex with its part.
 fn write(rig: &Rig, scale: f32, clips: &[(&str, Clip, f32)], bodies: &[Body]) -> Result<Vec<u8>> {
     let mut b = Vec::new();
     b.extend(b"LSFG");
-    b.extend(2u32.to_le_bytes());
+    b.extend(4u32.to_le_bytes());
     b.extend(u16::try_from(rig.names.len())?.to_le_bytes());
     for j in 0..rig.names.len() {
         name(&mut b, &rig.names[j])?;
