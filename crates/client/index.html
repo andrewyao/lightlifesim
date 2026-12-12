@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>LifeSim</title>
+    <meta name="description" content="A life simulator for teens: go to school, the gym, the library, the mall, the park, or a party, and make choices that shape who you become." />
+    <link data-trunk rel="rust" data-bin="client" data-wasm-opt="0" />
+    <!-- The people and models, fetched apart from the wasm (src/assets.rs). -->
+    <link data-trunk rel="copy-dir" href="../engine/assets" />
+    <style>
+      :root {
+        --ink: #1d2440;
+        --panel: rgba(20, 26, 48, 0.88);
+        --paper: #f4f1ea;
+        --muted: rgba(244, 241, 234, 0.65);
+        --accent: #ffb547;
+        --mint: #5fd3a6;
+        --round: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); color: var(--paper); font: 15px/1.45 var(--round); }
+      .app { position: fixed; inset: 0; user-select: none; -webkit-user-select: none; }
+      .stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+      button { font: inherit; color: var(--paper); background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 10px; padding: 6px 12px; cursor: pointer; }
+      button:hover { background: rgba(255, 255, 255, 0.18); }
+      button.on { border-color: var(--accent); background: rgba(255, 181, 71, 0.25); }
+      button:disabled { opacity: 0.4; cursor: default; }
+      button.small { padding: 3px 10px; font-size: 13px; }
+      input { font: inherit; padding: 6px 10px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.3); background: rgba(0, 0, 0, 0.25); color: var(--paper); }
+      .home { overflow-y: auto; user-select: text; }
+      .lobby { max-width: 560px; margin: 0 auto; padding: 28px 20px 60px; }
+      .lobby h1 { font-size: 40px; margin: 0 0 4px; color: var(--accent); }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+      .label { min-width: 84px; color: var(--muted); }
+      .note { color: var(--muted); }
+      .swatch { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 2px solid transparent; }
+      .swatch.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--ink) inset; }
+      .start { display: block; width: 100%; margin: 18px 0; padding: 12px; font-size: 18px; background: var(--accent); color: var(--ink); border: none; font-weight: 700; }
+      .refused { color: #ff8a7a; min-height: 1.2em; }
+      .rooms { list-style: none; padding: 0; }
+      .rooms li { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+      .room-name { font-weight: 700; }
+      .rooms .join { margin-left: auto; }
+      .center { position: absolute; inset: 0; display: grid; place-items: center; font-size: 18px; }
+      .topbar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; background: var(--panel); padding: 6px 10px 6px 16px; border-radius: 14px; }
+      .place { font-weight: 800; font-size: 17px; }
+      .go { background: var(--accent); color: var(--ink); border: none; font-weight: 700; }
+      .players { position: absolute; top: 64px; right: 10px; list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+      .players li { background: var(--panel); padding: 3px 10px; border-radius: 10px; font-size: 13px; color: var(--muted); }
+      .players li.here { color: var(--mint); }
+      .players li.away { opacity: 0.5; }
+      .warp { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--panel); padding: 18px 22px; border-radius: 18px; text-align: center; min-width: 300px; }
+      .warp h2 { margin: 0 0 12px; }
+      .places { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-bottom: 12px; }
+      .places button { padding: 12px 8px; font-size: 16px; display: flex; gap: 8px; align-items: center; justify-content: center; }
+      .places b { color: var(--accent); }
+      .toasts { position: absolute; bottom: 60px; left: 50%; transform: translateX(-50%); list-style: none; padding: 0; margin: 0; text-align: center; }
+      .toasts li { background: var(--panel); padding: 6px 14px; border-radius: 12px; margin-top: 6px; }
+      .hint { position: absolute; bottom: 24px; left: 0; right: 0; text-align: center; color: var(--muted); font-size: 12px; margin: 0; pointer-events: none; }
+      .status { position: absolute; bottom: 4px; right: 8px; font-size: 11px; color: var(--muted); }
+      @media (pointer: coarse) { .hint { display: none; } }
+    </style>
+  </head>
+  <body></body>
+</html>
