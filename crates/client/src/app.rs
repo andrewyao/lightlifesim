@@ -151,9 +151,17 @@ fn on_key(sv: Sv, ui: Ui, e: &KeyboardEvent, down: bool) {
         }
         "KeyF" | "KeyE" => interact(sv, ui),
         "KeyJ" => open_journal(ui, !ui.journal.get_untracked()),
+        "KeyO" => toggle_auto(ui),
         "KeyT" => open_say(ui, !ui.say.get_untracked()),
         "KeyH" => express(sv, ui, Expression::Emote(Emote::HighFive)),
         "Escape" => {
+            if !ui.warp.get_untracked()
+                && !ui.journal.get_untracked()
+                && !ui.say.get_untracked()
+                && ui.trip.with_untracked(Option::is_some)
+            {
+                stay(sv);
+            }
             ui.warp.set(false);
             ui.journal.set(false);
             ui.say.set(false);
@@ -191,6 +199,14 @@ fn express(sv: Sv, ui: Ui, what: Expression) {
 fn warp(sv: Sv, ui: Ui, place: Place) {
     sv.with_value(|sh| sh.borrow().act(Action::Warp(place)));
     ui.warp.set(false);
+}
+
+fn toggle_auto(ui: Ui) {
+    ui.auto.update(|on| *on = !*on);
+}
+
+fn stay(sv: Sv) {
+    sv.with_value(|sh| sh.borrow().act(Action::Stay));
 }
 
 fn on_mouse(sv: Sv, e: &MouseEvent) {
@@ -625,6 +641,12 @@ fn RoomView(room: String) -> impl IntoView {
 fn Hud(sv: Sv, ui: Ui) -> impl IntoView {
     let place = move || ui.hud.get().map(|h| h.place);
     let hud = move || ui.hud.get();
+    // Auto mode opens cards too: free the pointer to click an answer.
+    Effect::new(move |_| {
+        if ui.card.with(Option::is_some) {
+            unlock();
+        }
+    });
     view! {
         <header class="topbar">
             <span class="place" data-testid="place">{move || place().map(|p| t(p.name()))}</span>
@@ -633,6 +655,11 @@ fn Hud(sv: Sv, ui: Ui) -> impl IntoView {
             </span>
             <button class="small" data-testid="say-open" on:click=move |_| open_say(ui, !ui.say.get_untracked())>{t("💬 Say (T)")}</button>
             <button class="small" data-testid="journal-open" on:click=move |_| open_journal(ui, true)>{t("Journal (J)")}</button>
+            <button class="small auto" class:on=move || ui.auto.get() data-testid="auto" aria-pressed=move || ui.auto.get().to_string()
+                title=t("Auto takes you from problem to problem. You still answer each one.")
+                on:click=move |_| toggle_auto(ui)>
+                {move || if ui.auto.get() { t("Auto: on (O)") } else { t("Auto: off (O)") }}
+            </button>
             <button class="go" data-testid="go" on:click=move |_| open_warp(ui, !ui.warp.get_untracked())>
                 {t("Go to… (G)")}
             </button>
@@ -652,7 +679,7 @@ fn Hud(sv: Sv, ui: Ui) -> impl IntoView {
                 }
             }).collect_view())}
         </ul>
-        {move || hud().and_then(|h| h.nearby).filter(|_| ui.card.get().is_none() && !ui.journal.get()).map(|label| view! {
+        {move || hud().and_then(|h| h.nearby).filter(|_| ui.card.get().is_none() && !ui.journal.get() && ui.trip.get().is_none()).map(|label| view! {
             <button class="nearby" data-testid="nearby" on:click=move |_| interact(sv, ui)>
                 <kbd>"F"</kbd>
                 {label}
@@ -717,6 +744,19 @@ fn Hud(sv: Sv, ui: Ui) -> impl IntoView {
                 }
             }).collect_view()}
         </ul>
+        {move || ui.trip.get().map(|trip| view! {
+            <section class="trip" data-testid="trip">
+                <div>
+                    <p>{tf(trip.by.going(), &[("place", &t(trip.to.name()))])}" "<span class="left">{tf("{n} s", &[("n", &trip.left)])}</span></p>
+                    {trip.next.map(|w| view! {
+                        <p class="faster" data-testid="faster">
+                            {tf("Trips get faster as your score grows. At ★ {n}: {way}, {s} s.", &[("n", &w.needs()), ("way", &t(w.name())), ("s", &w.seconds())])}
+                        </p>
+                    })}
+                </div>
+                <button class="small" data-testid="stay" on:click=move |_| stay(sv)>{t("Stay here (Esc)")}</button>
+            </section>
+        })}
         <Show when=move || ui.warp.get()>
             <section class="warp" data-testid="warp">
                 <h2>{t("Where to?")}</h2>

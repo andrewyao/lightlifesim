@@ -3,14 +3,15 @@
 //!
 //! - `geom`       ground-plane vectors, footprints, the yaw convention.
 //! - `rng`        a seeded PCG32. The only source of randomness.
-//! - `place`      the bedroom and the places you warp to, and their sites.
+//! - `place`      the bedroom and the places you go to, and their sites.
+//! - `travel`     the ways to get between places, and how long each takes.
 //! - `model`      ids, `Input`, looks, and what snapshots carry.
 //! - `physics`    one fixed step of walking, shared by room and prediction.
 //! - `npc`        the townspeople: who stands where, and what they do.
 //! - `scenario`   the problems townspeople bring you, and their answers.
 //! - `progress`   a player's stats, setbacks, journal, and score.
 //! - `save`       what a browser keeps, and the checks on what it sends.
-//! - `authority`  the server half. `Room`: membership, warps, the tick.
+//! - `authority`  the server half. `Room`: membership, trips, the tick.
 //! - `replica`    the client half. Prediction and interpolation.
 //! - `rooms`      the room list's shape and the cap on running rooms.
 //! - `wire`       the byte format both halves speak. Shells see `Frame` only.
@@ -32,6 +33,7 @@ mod rng;
 pub mod rooms;
 pub mod save;
 pub mod scenario;
+pub mod travel;
 mod wire;
 
 pub use authority::{MAX_PLAYERS, Room, Step, TALK_REACH, To, VIEW};
@@ -43,6 +45,8 @@ pub use model::{
 pub use place::{Place, Site, Where};
 pub use progress::{Friend, Outcome, Progress, Stats};
 pub use prop::{Base, Placed, Prop};
+pub use replica::Trip;
 pub use replica::{Event, Hello, Nearby, Replica, ViewState};
 pub use scenario::{Scenario, Stat, Verdict};
+pub use travel::Way;
 pub use wire::{Action, Frame, MAX_CLIENT_FRAME, Offer, WireError};

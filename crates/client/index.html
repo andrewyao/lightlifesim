@@ -67,6 +67,10 @@
       .players li.away { opacity: 0.5; }
       .warp { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--panel); padding: 18px 22px; border-radius: 18px; text-align: center; min-width: 300px; }
       .warp h2 { margin: 0 0 12px; }
+      .trip { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); background: var(--panel); padding: 8px 10px 8px 18px; border-radius: 999px; display: flex; gap: 14px; align-items: center; white-space: nowrap; }
+      .trip p { margin: 0; font-size: 17px; font-weight: 700; }
+      .trip p.faster { margin-top: 2px; font-size: 13px; font-weight: 400; color: var(--muted); }
+      .trip .left { margin-left: 6px; font-size: 14px; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
       .places { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-bottom: 12px; }
       .places button { padding: 12px 8px; font-size: 16px; display: flex; gap: 8px; align-items: center; justify-content: center; }
       .places b { color: var(--accent); }

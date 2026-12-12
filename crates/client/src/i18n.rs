@@ -198,6 +198,10 @@ mod tests {
         keys.extend(Stat::ALL.map(|s| s.name().to_owned()));
         keys.extend(Phrase::ALL.map(|p| p.text().to_owned()));
         keys.extend(Emote::ALL.map(|e| e.name().to_owned()));
+        for w in game::Way::ALL {
+            keys.insert(w.name().to_owned());
+            keys.insert(w.going().to_owned());
+        }
         for &(.., verb) in game::progress::ACTIVITIES {
             keys.insert(verb.to_owned());
         }

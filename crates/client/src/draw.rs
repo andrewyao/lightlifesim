@@ -34,7 +34,7 @@ pub const HAIR: [[f32; 3]; game::model::HAIR_COLORS as usize] = [
 ];
 
 pub const CLOTH: [[f32; 3]; game::model::CLOTH_COLORS as usize] = [
-    [0.9, 0.9, 0.88],
+    [0.38, 0.62, 0.86],
     [0.14, 0.14, 0.16],
     [0.2, 0.32, 0.62],
     [0.72, 0.18, 0.18],
@@ -77,8 +77,13 @@ pub fn figure_of(look: Look, feet: Vec3, yaw: f32, pose: Pose) -> Figure {
 }
 
 /// How much taller than the figures were baked (`engine::AVATAR_HEIGHT`)
-/// people stand: about 1.5 m, an 11 or 12 year old.
-pub const PERSON_SCALE: f32 = 1.55;
+/// people stand: about 1.6 m, a 14 year old.
+pub const PERSON_SCALE: f32 = 1.63;
+
+/// The kit's bodies are grown superheroes. A teenager has a bigger head
+/// for their size, narrower shoulders, and far less muscle.
+const TEEN_HEAD: f32 = 1.12;
+const TEEN_SHOULDERS: f32 = 0.78;
 
 /// White trainers, and dark shoes.
 const TRAINERS: [f32; 3] = [0.88, 0.88, 0.86];
@@ -138,21 +143,23 @@ pub fn paint_of(look: Look) -> Paint {
         cut,
         hairdo: look.hairdo % game::model::HAIRDOS,
         girth: match look.build {
-            Build::Slim => [0.88, 0.85],
-            Build::Average => [0.97, 0.94],
-            Build::Athletic => [1.05, 1.08],
-            Build::Heavy => [1.3, 1.15],
+            Build::Slim => [0.92, 0.95],
+            Build::Average => [1.0, 1.05],
+            Build::Athletic => [1.05, 1.12],
+            Build::Heavy => [1.25, 1.2],
         },
+        head: TEEN_HEAD,
+        shoulders: TEEN_SHOULDERS,
     }
 }
 
 /// What the floor and walls of each place are made of, and their colours.
-struct Finish {
-    floor: (Material, [f32; 3]),
-    wall: (Material, [f32; 3]),
+pub(crate) struct Finish {
+    pub(crate) floor: (Material, [f32; 3]),
+    pub(crate) wall: (Material, [f32; 3]),
 }
 
-fn finish(place: Place) -> Finish {
+pub(crate) fn finish(place: Place) -> Finish {
     let f = |floor: (Material, [f32; 3]), wall: (Material, [f32; 3])| Finish { floor, wall };
     match place {
         Place::Bedroom => f(

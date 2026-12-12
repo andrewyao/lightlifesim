@@ -225,7 +225,7 @@ fn a_figure_wears_its_paint_shows_skin_below_its_shorts_and_shades_the_ground_be
     let without = draw(&mut off, &[]);
     let [r, g, b] = pixel(&with, &view, Vec3::new(0.0, 0.66, 0.05));
     assert!(b > r + 30 && b > g + 20, "a blue top: {:?}", [r, g, b]);
-    let [r, g, b] = pixel(&with, &view, Vec3::new(0.0, 0.48, 0.05));
+    let [r, g, b] = pixel(&with, &view, Vec3::new(0.06, 0.45, 0.05));
     assert!(r > g + 40 && r > b + 40, "red shorts: {:?}", [r, g, b]);
     // The idle stance spreads the legs, so look along the shins' height
     // wherever the figure changes the frame (its shadow too) for lit skin.

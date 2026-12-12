@@ -117,6 +117,11 @@ async fn two_players_meet_at_the_gym_over_real_sockets() {
     ann.send(&Replica::act(Action::Warp(Place::Gym))).await;
     ben.send(&Replica::act(Action::Warp(Place::Gym))).await;
     until(&mut [&mut ann, &mut ben], 5, |c| {
+        c.iter().all(|c| c.rep.trip().is_some())
+    })
+    .await;
+    // The walk there takes 30 seconds.
+    until(&mut [&mut ann, &mut ben], 40, |c| {
         c[0].rep.view(c[0].now()).actor(b).is_some() && c[1].rep.view(c[1].now()).actor(a).is_some()
     })
     .await;

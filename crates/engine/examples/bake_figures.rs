@@ -347,7 +347,99 @@ fn read_body(doc: &Gltf, rig: &Rig) -> Result<Mesh> {
             v.part = part::ARM;
         }
     }
+    lean(&mut verts, &indices, rig)?;
     Ok((verts, indices))
+}
+
+/// The joints whose skin `lean` smooths: the trunk and the limbs, not the
+/// face, hands, or feet, whose detail is features, not muscle.
+const LEAN_JOINTS: [&str; 15] = [
+    "pelvis",
+    "spine_01",
+    "spine_02",
+    "spine_03",
+    "clavicle_l",
+    "clavicle_r",
+    "upperarm_l",
+    "upperarm_r",
+    "lowerarm_l",
+    "lowerarm_r",
+    "thigh_l",
+    "thigh_r",
+    "calf_l",
+    "calf_r",
+    "neck_01",
+];
+/// Rounds of smoothing, each moving every point half way to the mean of
+/// its neighbours: bulges sink and grooves fill, so the sculpted muscle
+/// goes, and the limbs thin a little with it (`Paint::girth` gives that
+/// back).
+const LEAN_ROUNDS: usize = 10;
+const LEAN_STEP: f32 = 0.5;
+
+/// The kit's bodies are grown superheroes, every muscle cut into the
+/// mesh. Smooths the skin of the trunk and limbs so a teenager's body is
+/// left, and gives it normals to match. Vertices split along a seam move
+/// as one.
+fn lean(verts: &mut [Vertex], indices: &[u16], rig: &Rig) -> Result<()> {
+    let mut soft = vec![false; rig.names.len()];
+    for name in LEAN_JOINTS {
+        soft[rig.joint(name)?] = true;
+    }
+    // One point per place, so a seam's copies move together.
+    let mut point_of = Vec::with_capacity(verts.len());
+    let mut points: Vec<Vec3> = Vec::new();
+    let mut moves: Vec<bool> = Vec::new();
+    let mut at: BTreeMap<[i32; 3], usize> = BTreeMap::new();
+    for v in verts.iter() {
+        let key = (v.pos * 1e5).round().as_ivec3().to_array();
+        let p = *at.entry(key).or_insert_with(|| {
+            points.push(v.pos);
+            moves.push(true);
+            points.len() - 1
+        });
+        let heaviest = (0..4).max_by_key(|&i| v.weights[i]).ok_or("no weights")?;
+        let skin = matches!(v.part, part::BODY | part::ARM);
+        moves[p] &= skin && soft[usize::from(v.joints[heaviest])];
+        point_of.push(p);
+    }
+    let mut near: Vec<Vec<usize>> = vec![Vec::new(); points.len()];
+    for t in indices.chunks_exact(3) {
+        let [a, b, c] = [0, 1, 2].map(|k| point_of[usize::from(t[k])]);
+        for (x, y) in [(a, b), (b, c), (c, a)] {
+            if !near[x].contains(&y) {
+                near[x].push(y);
+            }
+            if !near[y].contains(&x) {
+                near[y].push(x);
+            }
+        }
+    }
+    for _ in 0..LEAN_ROUNDS {
+        let was = points.clone();
+        for (p, n) in near.iter().enumerate() {
+            if moves[p] && !n.is_empty() {
+                let mean = n.iter().map(|&q| was[q]).sum::<Vec3>() / n.len() as f32;
+                points[p] += (mean - was[p]) * LEAN_STEP;
+            }
+        }
+    }
+    // Each point's normal from the faces round it, weighted by their area.
+    let mut normals = vec![Vec3::ZERO; points.len()];
+    for t in indices.chunks_exact(3) {
+        let [a, b, c] = [0, 1, 2].map(|k| point_of[usize::from(t[k])]);
+        let face = (points[b] - points[a]).cross(points[c] - points[a]);
+        for p in [a, b, c] {
+            normals[p] += face;
+        }
+    }
+    for (v, &p) in verts.iter_mut().zip(&point_of) {
+        if moves[p] {
+            v.pos = points[p];
+            v.normal = normals[p].normalize_or(v.normal);
+        }
+    }
+    Ok(())
 }
 
 /// Makes a texture ready for `tint`.

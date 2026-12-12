@@ -190,6 +190,12 @@ pub struct Paint {
     /// How thick the torso, then the arms and legs, are next to the body as
     /// it was made: 1 as made.
     pub girth: [f32; 2],
+    /// How big the head is next to the body as it was made, growing from
+    /// the neck: 1 as made.
+    pub head: f32,
+    /// How far the shoulders stand out from the spine next to the body as
+    /// it was made: 1 as made.
+    pub shoulders: f32,
 }
 
 impl Default for Paint {
@@ -203,6 +209,8 @@ impl Default for Paint {
             cut: Cut::default(),
             hairdo: 0,
             girth: [1.0; 2],
+            head: 1.0,
+            shoulders: 1.0,
         }
     }
 }
@@ -1726,7 +1734,15 @@ impl Figures {
                 figure.feet
                     + Vec3::Y * (body.lift * figure.scale * figure.pose.air.clamp(0.0, 1.0)),
             );
-        self.posed(&self.locals(body, figure.pose), place)
+        let mut locals = self.locals(body, figure.pose);
+        if let Some(rig) = self.rig {
+            // The collarbones shorten, bringing the arms in.
+            let k = figure.paint.shoulders.clamp(0.5, 1.5);
+            for arm in [rig.left, rig.right] {
+                locals[arm.upper].1 *= k;
+            }
+        }
+        self.posed(&locals, place)
     }
 
     /// Each bone's transform from the bind pose to where `figure` puts it in
@@ -1741,6 +1757,9 @@ impl Figures {
                 let across = Mat3::IDENTITY
                     - Mat3::from_cols(along * along.x, along * along.y, along * along.z);
                 *o *= Affine3A::from_mat3(Mat3::IDENTITY + across * (k - 1.0));
+            }
+            if self.rig.is_some_and(|rig| rig.head == j) {
+                *o *= Affine3A::from_scale(Vec3::splat(figure.paint.head.clamp(0.5, 1.5)));
             }
             *o *= *ibm;
         }

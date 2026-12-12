@@ -6,10 +6,11 @@
 //! room. rAF only draws.
 
 use client::i18n::{t, tf};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
+use client::auto;
 use client::draw;
 use client::gait::Gaits;
 use client::input::{Controls, Ticker};
@@ -26,6 +27,8 @@ use crate::collab::{Got, Session, Socket};
 pub type Shared = Rc<RefCell<Play>>;
 
 const TOAST_MS: f64 = 4000.0;
+/// Auto mode lets you look round a place this long before it moves on.
+const AUTO_LOOK_MS: f64 = 1500.0;
 const MAX_DPR: f64 = 2.0;
 /// The HUD refreshes at most this often.
 const HUD_EVERY_MS: f64 = 150.0;
@@ -124,12 +127,30 @@ pub struct Ui {
     /// The list of phrases and emotes is open.
     pub say: RwSignal<bool>,
     pub bubbles: RwSignal<Vec<Bubble>>,
+    /// The trip you are on, if any.
+    pub trip: RwSignal<Option<TripView>>,
+    /// Auto mode is on: it takes you from problem to problem.
+    pub auto: RwSignal<bool>,
+}
+
+/// The trip you are on, as the banner over the street shows it.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct TripView {
+    pub to: Place,
+    pub by: game::Way,
+    /// Whole seconds still to go.
+    pub left: u32,
+    /// The next way your score would unlock that makes trips faster.
+    pub next: Option<game::Way>,
 }
 
 impl Ui {
-    /// A card or the journal is open, so walking stops.
+    /// A card or the journal is open, or you are on your way somewhere,
+    /// so walking stops.
     pub fn busy(&self) -> bool {
-        self.card.with_untracked(Option::is_some) || self.journal.get_untracked()
+        self.card.with_untracked(Option::is_some)
+            || self.journal.get_untracked()
+            || self.trip.with_untracked(Option::is_some)
     }
 }
 
@@ -146,6 +167,8 @@ impl Ui {
             progress: RwSignal::new(None),
             say: RwSignal::new(false),
             bubbles: RwSignal::new(Vec::new()),
+            trip: RwSignal::new(None),
+            auto: RwSignal::new(false),
         }
     }
 }
@@ -165,6 +188,8 @@ pub struct Play {
     gaits: Gaits,
     /// Turn the controls to face your body once it appears.
     align: bool,
+    /// Last frame you were on the street, between places.
+    walking: bool,
     pub gpu: Option<engine::Gpu>,
     pub gpu_status: String,
     pub canvas: Option<HtmlCanvasElement>,
@@ -174,8 +199,14 @@ pub struct Play {
     /// Where you were last frame, to snap the camera round on a warp.
     at: Option<game::Where>,
     hud_at: f64,
-    /// A card the room's answer opened, for `sync` to show.
-    told: Option<Card>,
+    /// A card the room's answer or auto mode opened, for `sync` to show.
+    opened: Option<Card>,
+    /// The townsperson you last answered, until the room drops their offer.
+    answered: Cell<Option<ActorId>>,
+    /// Auto mode waits until then, to let you look round a new place.
+    auto_after: f64,
+    /// Auto mode's closest yet to whom it walks you to, and when.
+    closest: (f32, f64),
     /// What each person last said or did, until when.
     said: Vec<(ActorId, Expression, f64)>,
     /// Where those show this frame, for `sync`.
@@ -191,6 +222,7 @@ impl Play {
             ticker: Ticker::default(),
             gaits: Gaits::default(),
             align: true,
+            walking: false,
             gpu: None,
             gpu_status: "starting".into(),
             canvas: None,
@@ -198,7 +230,10 @@ impl Play {
             eye: None,
             at: None,
             hud_at: f64::NEG_INFINITY,
-            told: None,
+            opened: None,
+            answered: Cell::new(None),
+            auto_after: f64::NEG_INFINITY,
+            closest: (f32::INFINITY, 0.0),
             said: Vec::new(),
             bubbles: Vec::new(),
         }
@@ -250,9 +285,13 @@ impl Play {
                         now,
                     );
                 }
-                Event::Arrived(place) => self.toast(t(place.arrival()).into(), now),
+                Event::Arrived(place) => {
+                    self.toast(t(place.arrival()).into(), now);
+                    self.answered.set(None);
+                    self.auto_after = now + AUTO_LOOK_MS;
+                }
                 Event::Trained { stat, gain } => self.toast(trained(stat, gain), now),
-                Event::Answered(o) => self.told = Some(Card::Told(o)),
+                Event::Answered(o) => self.opened = Some(Card::Told(o)),
                 Event::Expressed { who, what } => {
                     self.said.retain(|(w, ..)| *w != who);
                     self.said.push((who, what, now + BUBBLE_MS));
@@ -277,12 +316,81 @@ impl Play {
         true
     }
 
+    /// What auto mode does now: opens a card, sets out, or returns where
+    /// to walk, as the controls' move and yaw.
+    fn autopilot(&mut self, now: f64) -> Option<(Vec2, f32)> {
+        let ui = self.ui;
+        if !ui.auto.get_untracked()
+            || ui.busy()
+            || ui.warp.get_untracked()
+            || ui.say.get_untracked()
+            || self.opened.is_some()
+            || now < self.auto_after
+            // Your own steering wins.
+            || self.controls.intent().0 != Vec2::ZERO
+        {
+            return None;
+        }
+        let r = self.session.replica()?;
+        if r.trip().is_some() {
+            return None;
+        }
+        match client::auto::next(&r.view(now), self.answered.get()) {
+            auto::Step::Wait => None,
+            auto::Step::Walk { yaw, dist } => {
+                if dist < self.closest.0 - 0.2 {
+                    self.closest = (dist, now);
+                }
+                // Stuck behind something: sidestep a while, then try again.
+                let stuck = now - self.closest.1;
+                if stuck > 3000.0 {
+                    self.closest = (f32::INFINITY, now);
+                }
+                let side = if stuck > 1500.0 { 1.0 } else { 0.0 };
+                Some((Vec2::new(1.0, side), yaw))
+            }
+            auto::Step::Ask { npc, scenario } => {
+                self.closest = (f32::INFINITY, now);
+                self.opened = Some(Card::Ask { npc, scenario });
+                None
+            }
+            auto::Step::Go(place) => {
+                self.act(Action::Warp(place));
+                self.auto_after = now + AUTO_LOOK_MS;
+                None
+            }
+            auto::Step::Done => {
+                ui.auto.set(false);
+                self.toast(
+                    t("Auto is off: no one has a problem for you right now. Train your stats to meet more.").into(),
+                    now,
+                );
+                None
+            }
+        }
+    }
+
     /// Sends every input tick that is due.
     fn pump(&mut self, now: f64) {
-        for _ in 0..self.ticker.due(now) {
+        let due = self.ticker.due(now);
+        let steer = if due > 0 { self.autopilot(now) } else { None };
+        if let Some((_, yaw)) = steer {
+            self.controls.set_yaw(yaw);
+        }
+        for _ in 0..due {
             let Some(r) = self.session.replica_mut() else {
                 continue;
             };
+            let walking = r.trip().is_some();
+            if walking != self.walking {
+                self.walking = walking;
+                self.align = !walking;
+                self.eye = None;
+                if walking {
+                    // Look up the street, the way you walk.
+                    self.controls.set_yaw(0.0);
+                }
+            }
             let at = r.view(now).me.map(|me| (me.at, me.body.yaw));
             // On arrival, and after every warp, face the way your body does.
             if let Some((at, yaw)) = at
@@ -293,7 +401,7 @@ impl Play {
                 self.at = Some(at);
                 self.eye = None;
             }
-            let (mv, yaw) = self.controls.intent();
+            let (mv, yaw) = steer.unwrap_or_else(|| self.controls.intent());
             let mv = if self.ui.busy() { Vec2::ZERO } else { mv };
             let jump = self.controls.take_jump();
             if let Some(f) = r.input(mv, yaw, jump) {
@@ -313,8 +421,20 @@ impl Play {
             return;
         };
         let Some(me) = view.me else { return };
-        self.gaits
-            .update(view.me.iter().chain(view.others.iter()), now);
+        let trip = self.session.replica().and_then(|r| r.trip());
+        let me = match trip {
+            Some(t) => game::ActorState {
+                body: client::street::body(t.done(now)),
+                ..me
+            },
+            None => me,
+        };
+        if trip.is_some() {
+            self.gaits.update(std::iter::once(&me), now);
+        } else {
+            self.gaits
+                .update(view.me.iter().chain(view.others.iter()), now);
+        }
         let dt = self.eye.map_or(0.0, |e| now - e.1);
         let eye_z = draw::ease_eye(self.eye.map(|e| e.0), me.body.z, dt);
         self.eye = Some((eye_z, now));
@@ -326,7 +446,10 @@ impl Play {
             self.controls.look(),
         );
         let cam = engine::FollowCamera {
-            distance: cam.free_distance(|a, b| draw::clip(&site, a, b)),
+            distance: match trip {
+                Some(_) => cam.distance,
+                None => cam.free_distance(|a, b| draw::clip(&site, a, b)),
+            },
             ..cam
         };
         let camera = cam.view(aspect);
@@ -334,6 +457,7 @@ impl Play {
         self.bubbles = self
             .said
             .iter()
+            .filter(|_| trip.is_none())
             .filter_map(|(who, what, _)| {
                 let a = view.actor(*who)?;
                 let (x, y) = draw::on_screen(&camera, draw::over_head(draw::feet(a.body)))?;
@@ -346,7 +470,14 @@ impl Play {
                 })
             })
             .collect();
-        let frame = draw::paint(&view, &self.gaits, camera.eye);
+        let frame = match trip {
+            Some(t) => draw::Frame {
+                instances: client::street::instances(t.to),
+                figures: vec![draw::figure(&me, self.gaits.pose(me.id))],
+                env: client::street::environment(),
+            },
+            None => draw::paint(&view, &self.gaits, camera.eye),
+        };
         gpu.draw(&camera, &frame.scene((now / 1000.0) as f32));
     }
 
@@ -369,6 +500,9 @@ impl Play {
     }
 
     pub fn act(&self, a: Action) {
+        if let Action::Answer { npc, .. } = a {
+            self.answered.set(Some(npc));
+        }
         self.session.send(&Replica::act(a));
     }
 
@@ -433,9 +567,19 @@ pub fn sync(sh: &Shared) {
     let ui = p.ui;
     let toasts = p.toasts.clone();
     let gpu = p.gpu_status.clone();
-    let told = p.told.take();
+    let opened = p.opened.take();
     let bubbles = p.bubbles.clone();
     let progress = p.session.replica().and_then(|r| r.progress()).cloned();
+    let trip = p
+        .session
+        .replica()
+        .and_then(|r| r.trip())
+        .map(|t| TripView {
+            to: t.to,
+            by: t.by,
+            left: t.left(now),
+            next: game::Way::next(progress.as_ref().map_or(0, Progress::score)),
+        });
     let Some(view) = p.session.replica().map(|r| r.view(now)) else {
         drop(guard);
         set(ui.screen, Screen::Connecting);
@@ -456,10 +600,11 @@ pub fn sync(sh: &Shared) {
     if progress.is_some() {
         set(ui.progress, progress);
     }
-    if told.is_some() {
-        set(ui.card, told);
+    if opened.is_some() {
+        set(ui.card, opened);
     }
     set(ui.bubbles, bubbles);
+    set(ui.trip, trip);
     if let Some(h) = h {
         set(ui.hud, h);
     }

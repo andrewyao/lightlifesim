@@ -18,6 +18,7 @@ use crate::physics;
 use crate::place::{Place, Where};
 use crate::progress::{self, Outcome, Progress};
 use crate::scenario::{self, Scenario, Stat};
+use crate::travel::Way;
 use crate::wire::{self, Action, ClientMsg, Frame, Offer, ServerMsg, WireError};
 
 const TICK_MS: f64 = 1000.0 / TICK_HZ as f64;
@@ -46,6 +47,27 @@ pub enum Event {
     },
     /// You and this player just became friends.
     Befriended(String),
+}
+
+/// The trip you are on, on this browser's clock.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Trip {
+    pub to: Place,
+    pub by: Way,
+    pub from_ms: f64,
+    pub until_ms: f64,
+}
+
+impl Trip {
+    /// How far along you are, 0 to 1.
+    pub fn done(&self, now_ms: f64) -> f64 {
+        ((now_ms - self.from_ms) / (self.until_ms - self.from_ms).max(1.0)).clamp(0.0, 1.0)
+    }
+
+    /// Whole seconds still to go.
+    pub fn left(&self, now_ms: f64) -> u32 {
+        ((self.until_ms - now_ms) / 1000.0).ceil().max(0.0) as u32
+    }
 }
 
 /// Who a browser says it is, in its first frame.
@@ -157,6 +179,7 @@ pub struct Replica {
     progress: Option<Progress>,
     offers: Vec<Offer>,
     used: Vec<u8>,
+    trip: Option<Trip>,
 }
 
 impl Replica {
@@ -197,11 +220,17 @@ impl Replica {
             progress: None,
             offers: Vec::new(),
             used: Vec::new(),
+            trip: None,
         })
     }
 
     pub fn you(&self) -> ActorId {
         self.you
+    }
+
+    /// The trip you are on, if any.
+    pub fn trip(&self) -> Option<Trip> {
+        self.trip
     }
 
     /// A newer socket took this player over.
@@ -217,7 +246,21 @@ impl Replica {
             ServerMsg::RoomFull => self.push(Event::RoomFull),
             ServerMsg::Progress(p) => self.progress = Some(p),
             ServerMsg::Offers(o) => self.offers = o,
+            ServerMsg::Leaving { to, by, ticks } => {
+                // `ticks` is what is left: on rejoining mid-trip, less than
+                // the whole. Every trip by `by` takes as long, so when it
+                // ends says when it began.
+                let until_ms = now_ms + f64::from(ticks) * TICK_MS;
+                self.trip = Some(Trip {
+                    to,
+                    by,
+                    from_ms: until_ms - f64::from(by.ticks()) * TICK_MS,
+                    until_ms,
+                });
+            }
+            ServerMsg::Stayed => self.trip = None,
             ServerMsg::Arrived(place) => {
+                self.trip = None;
                 self.used.clear();
                 self.push(Event::Arrived(place));
             }

@@ -15,6 +15,7 @@ use crate::model::{ActorId, ActorState, Expression, Input, Look, Member, PlayerI
 use crate::place::Place;
 use crate::progress::{Outcome, Progress};
 use crate::scenario::Stat;
+use crate::travel::Way;
 
 pub(crate) const VERSION: u8 = 1;
 /// The largest frame a client may send.
@@ -43,7 +44,9 @@ pub enum WireError {
 /// Something a player does once, apart from moving.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Action {
-    /// Go to a place at once. To the bedroom means your own.
+    /// Set out for a place on foot, arriving after `Way::Walk`'s time. To
+    /// the bedroom means your own. Going where you already are, or are
+    /// already headed, changes nothing.
     Warp(Place),
     /// Answer the problem townsperson `npc` brought you with its choice
     /// `choice`. You must be standing near them.
@@ -53,9 +56,11 @@ pub enum Action {
     Use(u8),
     /// Say a phrase or do an emote, for everyone in your place.
     Express(Expression),
-    /// Go to the place where this other player is, unless it is their
-    /// bedroom.
+    /// Set out for the place where this other player is, unless it is
+    /// their bedroom.
     Join(ActorId),
+    /// Turn back from the trip you are on, staying where you are.
+    Stay,
 }
 
 /// A townsperson in your place who has a problem for you.
@@ -128,6 +133,14 @@ pub(crate) enum ServerMsg {
     },
     /// You and this player just became friends.
     Befriended(String),
+    /// You set out for `to`, `by` some way, arriving in `ticks`.
+    Leaving {
+        to: Place,
+        by: Way,
+        ticks: u32,
+    },
+    /// You turned back and stay where you are.
+    Stayed,
 }
 
 pub(crate) fn encode<T: Serialize>(msg: &T) -> Vec<u8> {

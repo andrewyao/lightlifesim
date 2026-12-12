@@ -26,6 +26,12 @@ top, bottoms, and shoes end at lines measured along the bind pose's
 joints, so one mesh serves every style and build. Build thickens the torso
 and limbs across their bones when the skeleton is posed.
 
+The kit's bodies are grown superheroes. The bake smooths the skin of the
+trunk and limbs (not the face, hands, or feet) so the sculpted muscle is
+gone and a teenager's body is left (`lean` in the bake). The client then
+gives everyone a slightly bigger head and narrower shoulders
+(`Paint::head`, `Paint::shoulders`).
+
 Each body has one 2048 x 2048 atlas: its light skin texture (1536 x 1536),
 then the two hair textures and the eyes, each 512 x 512 and laid 2 x 2,
 because their meshes' coordinates run past 1. Skin and hair are made grey

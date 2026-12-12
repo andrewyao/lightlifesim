@@ -1,7 +1,8 @@
 //! The server half. One `Room` per room name: who is in it, where each
 //! player is, the townspeople, and the tick.
 //!
-//! Everyone arrives in their own bedroom and warps from place to place. A
+//! Everyone arrives in their own bedroom and travels from place to place,
+//! standing still while the trip lasts (`travel::Way`). A
 //! snapshot holds only the people in the recipient's own place, so a
 //! bedroom is private and friends meet by going to the same place.
 //!
@@ -30,6 +31,7 @@ use crate::rng::Rng;
 use crate::rooms::{Stage, Summary};
 use crate::save::clean_name;
 use crate::scenario::{Scenario, Verdict};
+use crate::travel::Way;
 use crate::wire::{self, Action, ClientMsg, Frame, Offer, ServerMsg, WireError};
 
 pub const MAX_PLAYERS: usize = 8;
@@ -109,6 +111,8 @@ struct Human {
     used: Vec<u8>,
     /// What this player last said or did, and when.
     last: Option<(u32, Expression)>,
+    /// Where this player is headed, how, and the tick they get there.
+    trip: Option<(Place, Way, u32)>,
 }
 
 #[derive(Debug)]
@@ -282,6 +286,7 @@ impl Room {
                 offers: Vec::new(),
                 used: Vec::new(),
                 last: None,
+                trip: None,
             },
         );
         self.conns.insert(conn, id);
@@ -301,6 +306,10 @@ impl Room {
         if let Some(h) = self.humans.get(&id) {
             step.one(conn, &ServerMsg::Progress(h.progress.clone()));
             step.one(conn, &ServerMsg::Offers(offers(h)));
+            if let Some((to, by, at)) = h.trip {
+                let ticks = at.saturating_sub(self.now);
+                step.one(conn, &ServerMsg::Leaving { to, by, ticks });
+            }
         }
     }
 
@@ -354,11 +363,72 @@ impl Room {
 
     fn act(&mut self, id: ActorId, action: Action) {
         match action {
-            Action::Warp(place) => self.warp(id, place),
+            Action::Warp(place) => self.set_out(id, place),
             Action::Answer { npc, choice } => self.answer(id, npc, choice),
             Action::Use(prop) => self.use_prop(id, prop),
             Action::Express(what) => self.express(id, what),
             Action::Join(other) => self.join_player(id, other),
+            Action::Stay => self.stay(id),
+        }
+    }
+
+    fn travelling(&self, id: ActorId) -> bool {
+        self.humans.get(&id).is_some_and(|h| h.trip.is_some())
+    }
+
+    /// Starts `id` on a trip to `place` the fastest way their score has
+    /// unlocked, unless they are there or already headed there. Going back
+    /// where they are turns them round.
+    fn set_out(&mut self, id: ActorId, place: Place) {
+        let (Some(h), Some(a)) = (self.humans.get_mut(&id), self.actors.get(&id)) else {
+            return;
+        };
+        if a.at == destination(h, place) {
+            if h.trip.take().is_some() {
+                self.mail.push((id, ServerMsg::Stayed));
+            }
+            return;
+        }
+        if h.trip.is_some_and(|(to, ..)| to == place) {
+            return;
+        }
+        let by = Way::best(h.progress.score());
+        let ticks = by.ticks();
+        h.trip = Some((place, by, self.now + ticks));
+        self.mail.push((
+            id,
+            ServerMsg::Leaving {
+                to: place,
+                by,
+                ticks,
+            },
+        ));
+    }
+
+    fn stay(&mut self, id: ActorId) {
+        if let Some(h) = self.humans.get_mut(&id)
+            && h.trip.take().is_some()
+        {
+            self.mail.push((id, ServerMsg::Stayed));
+        }
+    }
+
+    /// Everyone whose trip is over gets there.
+    fn arrive_all(&mut self) {
+        let now = self.now;
+        let due: Vec<(ActorId, Place)> = self
+            .humans
+            .iter()
+            .filter_map(|(id, h)| match h.trip {
+                Some((to, _, at)) if at <= now => Some((*id, to)),
+                _ => None,
+            })
+            .collect();
+        for (id, to) in due {
+            if let Some(h) = self.humans.get_mut(&id) {
+                h.trip = None;
+            }
+            self.arrive(id, to);
         }
     }
 
@@ -451,7 +521,7 @@ impl Room {
         }
     }
 
-    /// Goes where `other` is, unless they're at home.
+    /// Sets out for where `other` is, unless they're at home.
     fn join_player(&mut self, id: ActorId, other: ActorId) {
         let Some((at, _)) = self
             .standing(other)
@@ -467,7 +537,7 @@ impl Room {
             self.mail.push((id, ServerMsg::AtHome(name)));
             return;
         }
-        self.warp(id, at.place);
+        self.set_out(id, at.place);
     }
 
     /// Where `id` stands, if they are in the room.
@@ -476,6 +546,9 @@ impl Room {
     }
 
     fn answer(&mut self, id: ActorId, npc: ActorId, choice: u8) {
+        if self.travelling(id) {
+            return;
+        }
         let Some((at, pos)) = self.standing(id) else {
             return;
         };
@@ -523,6 +596,9 @@ impl Room {
     }
 
     fn use_prop(&mut self, id: ActorId, prop: u8) {
+        if self.travelling(id) {
+            return;
+        }
         let Some((at, pos)) = self.standing(id) else {
             return;
         };
@@ -543,14 +619,11 @@ impl Room {
     }
 
     /// Puts `id` at the arrival spot of `place`, or of its own bedroom.
-    fn warp(&mut self, id: ActorId, place: Place) {
+    fn arrive(&mut self, id: ActorId, place: Place) {
         let Some(h) = self.humans.get_mut(&id) else {
             return;
         };
-        let to = match place {
-            Place::Bedroom => Where::bedroom(h.slot),
-            p => Where::public(p),
-        };
+        let to = destination(h, place);
         // Inputs sent for the old place would walk the new one.
         h.inputs.clear();
         let Some(a) = self.actors.get_mut(&id) else {
@@ -560,7 +633,7 @@ impl Room {
             return;
         }
         let site = to.site();
-        // Spread arrivals a little so friends warping together don't stack.
+        // Spread arrivals a little so friends arriving together don't stack.
         let jitter = crate::geom::Vec2::new(self.rng.range(-1.0, 1.0), self.rng.range(-0.5, 0.5));
         a.at = to;
         a.body = Body {
@@ -596,6 +669,7 @@ impl Room {
     pub fn tick(&mut self) -> Step {
         self.now += 1;
         self.expire();
+        self.arrive_all();
         self.take_inputs();
         self.think();
         self.move_actors();
@@ -629,6 +703,11 @@ impl Room {
                 Some(input) => {
                     h.ack = input.tick;
                     a.input = input;
+                    if h.trip.is_some() {
+                        // On the way somewhere: you stand and wait.
+                        a.input.mv = crate::geom::Vec2::ZERO;
+                        a.input.jump = false;
+                    }
                 }
                 None => {
                     a.input.mv = crate::geom::Vec2::ZERO;
@@ -730,6 +809,14 @@ impl Room {
                 },
             );
         }
+    }
+}
+
+/// The site `place` means for `h`: their own bedroom, or the public place.
+fn destination(h: &Human, place: Place) -> Where {
+    match place {
+        Place::Bedroom => Where::bedroom(h.slot),
+        p => Where::public(p),
     }
 }
 

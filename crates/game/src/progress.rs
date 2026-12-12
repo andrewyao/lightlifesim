@@ -310,7 +310,12 @@ pub const ACTIVITIES: &[(Prop, Option<Place>, Stat, &str)] = &[
     (Prop::ReadingTable, None, Stat::Iq, "Study"),
     (Prop::Desk, Some(Place::Bedroom), Stat::Iq, "Do homework"),
     (Prop::SchoolDesk, None, Stat::Iq, "Do classwork"),
-    (Prop::Whiteboard, None, Stat::Iq, "Solve a problem at the board"),
+    (
+        Prop::Whiteboard,
+        None,
+        Stat::Iq,
+        "Solve a problem at the board",
+    ),
     (Prop::Lockers, None, Stat::Eq, "Chat at the lockers"),
     (Prop::DanceFloor, None, Stat::Eq, "Dance"),
     (Prop::Sofa, None, Stat::Eq, "Chat with people"),
@@ -318,7 +323,12 @@ pub const ACTIVITIES: &[(Prop, Option<Place>, Stat, &str)] = &[
     (Prop::DjBooth, None, Stat::Eq, "Pick a song"),
     (Prop::ClothesRack, None, Stat::Eq, "Shop with friends"),
     (Prop::Fountain, None, Stat::Eq, "Hang out by the fountain"),
-    (Prop::Bench, Some(Place::Park), Stat::Eq, "Talk with someone"),
+    (
+        Prop::Bench,
+        Some(Place::Park),
+        Stat::Eq,
+        "Talk with someone",
+    ),
     (Prop::Pond, None, Stat::Eq, "Feed the ducks"),
 ];
 
