@@ -10,7 +10,7 @@ use client::draw::{CLOTH, HAIR, SKIN};
 use client::input::Key;
 use client::rooms;
 use game::rooms::Listing;
-use game::{Action, Look, Place, Vec2};
+use game::{Action, Build, Look, Place, Style, Vec2};
 use leptos::ev;
 use leptos::html;
 use leptos::prelude::*;
@@ -22,6 +22,7 @@ use web_sys::{Element, KeyboardEvent, MouseEvent, PointerEvent};
 use crate::collab::{self, Session};
 use crate::debug;
 use crate::play::{self, Play, Screen, Shared, Ui};
+use crate::preview::Preview;
 use crate::store;
 
 type Sv = StoredValue<Shared, LocalStorage>;
@@ -185,6 +186,33 @@ fn Swatches(label: &'static str, colors: &'static [[f32; 3]], look: RwSignal<Loo
     }
 }
 
+/// A row of named choices for one part of a look.
+#[component]
+fn Choices<T: Copy + PartialEq + Send + Sync + 'static>(
+    label: &'static str,
+    look: RwSignal<Look>,
+    options: Signal<Vec<(T, &'static str)>>,
+    get: fn(&Look) -> T,
+    set: fn(&mut Look, T),
+) -> impl IntoView {
+    view! {
+        <div class="row">
+            <span class="label">{label}</span>
+            {move || options.get().into_iter().map(|(v, name)| view! {
+                <button class:on=move || get(&look.get()) == v on:click=move |_| look.update(|l| set(l, v))>
+                    {name}
+                </button>
+            }).collect_view()}
+        </div>
+    }
+}
+
+/// Each hairstyle's name, in `Paint::hairdo` order (see `bake_figures`).
+fn hairdos(female: bool) -> Vec<(u8, &'static str)> {
+    let names = if female { ["Long", "Buns", "Buzz cut"] } else { ["Side part", "Buzz cut", "Long"] };
+    names.into_iter().enumerate().map(|(i, n)| (i as u8, n)).collect()
+}
+
 /// Pick a name and a look, then a room.
 #[component]
 fn Home(pending: Option<String>) -> impl IntoView {
@@ -250,10 +278,24 @@ fn Home(pending: Option<String>) -> impl IntoView {
                     <button class:on=move || !look.get().female on:click=move |_| look.update(|l| l.female = false)>"A boy"</button>
                     <button class:on=move || look.get().female on:click=move |_| look.update(|l| l.female = true)>"A girl"</button>
                 </div>
-                <Swatches label="Skin" colors=&SKIN look field=|l| &mut l.skin/>
-                <Swatches label="Hair" colors=&HAIR look field=|l| &mut l.hair/>
-                <Swatches label="Top" colors=&CLOTH look field=|l| &mut l.top/>
-                <Swatches label="Bottoms" colors=&CLOTH look field=|l| &mut l.bottom/>
+                <div class="maker">
+                    <Preview look/>
+                    <div class="picks">
+                        <Swatches label="Skin" colors=&SKIN look field=|l| &mut l.skin/>
+                        <Swatches label="Hair" colors=&HAIR look field=|l| &mut l.hair/>
+                        <Choices label="Hairstyle" look
+                            options=Signal::derive(move || hairdos(look.get().female))
+                            get=|l| l.hairdo set=|l, v| l.hairdo = v/>
+                        <Choices label="Build" look
+                            options=Signal::derive(|| Build::ALL.into_iter().zip(["Slim", "Average", "Athletic", "Heavy"]).collect())
+                            get=|l| l.build set=|l, v| l.build = v/>
+                        <Choices label="Clothes" look
+                            options=Signal::derive(|| Style::ALL.into_iter().zip(["Casual", "Sporty", "Hoodie", "Preppy"]).collect())
+                            get=|l| l.style set=|l, v| l.style = v/>
+                        <Swatches label="Top" colors=&CLOTH look field=|l| &mut l.top/>
+                        <Swatches label="Bottoms" colors=&CLOTH look field=|l| &mut l.bottom/>
+                    </div>
+                </div>
                 {pending.map(|room| {
                     let r = room.clone();
                     view! {

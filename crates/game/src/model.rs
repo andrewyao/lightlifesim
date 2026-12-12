@@ -90,14 +90,18 @@ impl Style {
 pub const SKIN_TONES: u8 = 8;
 pub const HAIR_COLORS: u8 = 8;
 pub const CLOTH_COLORS: u8 = 10;
+/// How many hairstyles each of a boy and a girl picks from.
+pub const HAIRDOS: u8 = 3;
 
 /// What a person looks like: a player's, from the avatar maker, or a
 /// townsperson's.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Look {
     pub female: bool,
     pub skin: u8,
     pub hair: u8,
+    pub hairdo: u8,
     pub build: Build,
     pub style: Style,
     pub top: u8,
@@ -110,6 +114,7 @@ impl Look {
         Look {
             skin: self.skin % SKIN_TONES,
             hair: self.hair % HAIR_COLORS,
+            hairdo: self.hairdo % HAIRDOS,
             top: self.top % CLOTH_COLORS,
             bottom: self.bottom % CLOTH_COLORS,
             ..self

@@ -2,31 +2,27 @@
 //! `engine::figure` reads.
 //!
 //! cargo run -p engine --example bake_figures -- \
-//!     UAL1_Standard.glb UAL1_Standard_RM.glb Outfits/ \
-//!     Elf_Male.glb Elf_Female.glb crates/engine/assets/elves.bin
+//!     UAL1_Standard.glb UAL1_Standard_RM.glb \
+//!     "Universal Base Characters[Standard]" crates/engine/assets/figures.bin
 //!
 //! The Quaternius Universal Animation Library supplies the clips: the
 //! in-place file the poses, the root-motion (`_RM`) file how far each loop
-//! travels. Each character file after the outfits directory, from the
-//! Fantasy Races kit, supplies a body, hair, and eyes rigged to the same 65
-//! joints, the man's then the woman's. Together they become its `Bare`
-//! mesh. The Modular Character Outfits pack's `Outfits` directory dresses
-//! each in every outfit in `OUTFITS`: `Male_*.gltf` the first character,
-//! `Female_*.gltf` the second. Each garment, rigged to the same joints but
-//! bound around a different body, is moved onto the character's bind pose,
-//! and the body triangles it covers are cut away (see `covered`). All of a
-//! character's meshes share one texture atlas, whose alpha marks what takes
-//! the player's colour: the underwear, the hair, and each outfit's cloth.
-//! Everything is scaled to `AVATAR_HEIGHT`, joints are ordered parent
-//! before child, and each clip is sampled at `RATE` with every locomotion
-//! loop starting where the left foot is furthest forward. See `figure.rs`
-//! for the byte layout.
+//! travels. The Universal Base Characters kit supplies a man and a woman
+//! rigged to the same 65 joints, their eyes and brows, and hairstyles bound
+//! to the head, each moved onto the body's bind pose. All of a body's
+//! meshes share one texture atlas. The skin and the hair are grey there,
+//! scaled so their mean is `DYE_LUMA`, for the shader to tint; each
+//! vertex's `part` tells it which tint, and whether the clothes painted
+//! over the body reach it (see `figure::part`). Everything is scaled to
+//! `AVATAR_HEIGHT`, joints are ordered parent before child, and each clip is
+//! sampled at `RATE` with every locomotion loop starting where the left foot
+//! is furthest forward. See `figure.rs` for the byte layout.
 
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
-use engine::figure::Outfit;
+use engine::figure::part;
 use glam::{Mat4, Quat, Vec3};
 use gltf::animation::Interpolation;
 use gltf::animation::util::ReadOutputs;
@@ -45,24 +41,57 @@ const CLIPS: [&str; 7] = [
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
+/// Each body's file in the kit and its light skin texture, the man's then
+/// the woman's, in `figure::Character` order.
+const BODIES: [(&str, &str); 2] = [
+    (
+        "Base Characters/Godot - UE/Superhero_Male_FullBody.gltf",
+        "Base Characters/Textures/T_Superhero_Male_Ligh.png",
+    ),
+    (
+        "Base Characters/Godot - UE/Superhero_Female_FullBody.gltf",
+        "Base Characters/Textures/T_Superhero_Female_Light_BaseColor.png",
+    ),
+];
+
+const HAIR_DIR: &str = "Hairstyles/Rigged to Head Bone/glTF (Godot -Unreal)";
+
+/// Each body's hairstyles, in the order `Paint::hairdo` counts them.
+const HAIRDOS: [[&str; part::HAIRDOS as usize]; 2] = [
+    ["Hair_SimpleParted", "Hair_Buzzed", "Hair_Long"],
+    ["Hair_Long", "Hair_Buns", "Hair_BuzzedFemale"],
+];
+
+/// The atlas's side in texels.
+const ATLAS: u32 = 2048;
+
+/// Where each texture goes in the atlas, by the file name the kit's
+/// materials give it, the folder it is in, and whether the shader tints it.
+/// "skin" is the body's own, from `BODIES`.
+const TEXTURES: [(&str, &str, Region, Tint); 4] = [
+    ("skin", "", Region { at: [0, 0], size: [1536, 1536], tiles: 1 }, Tint::Each),
+    ("T_Hair_1_BaseColor.png", HAIR_DIR, Region { at: [1536, 0], size: [512, 512], tiles: 2 }, Tint::Luma),
+    ("T_Hair_2_BaseColor.png", HAIR_DIR, Region { at: [1536, 512], size: [512, 512], tiles: 2 }, Tint::Luma),
+    ("T_Eye_Brown.png", "Base Characters/Godot - UE", Region { at: [1536, 1024], size: [512, 512], tiles: 2 }, Tint::None),
+];
+
+/// How a texture is made ready for the shader's tint.
+#[derive(Copy, Clone, PartialEq)]
+enum Tint {
+    /// Kept as it is.
+    None,
+    /// Grey, its mean luminance `DYE_LUMA`: the hair.
+    Luma,
+    /// Each channel scaled so the skin's mean is `DYE_LUMA`, so lips and
+    /// cheeks keep their warmth under any skin tone.
+    Each,
+}
+
 fn main() -> Result<()> {
     let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
-    if let [flag, rest @ ..] = args.as_slice()
-        && flag.as_os_str() == "--beasts"
-    {
-        return beasts(rest);
-    }
-    if let [flag, rest @ ..] = args.as_slice()
-        && flag.as_os_str() == "--pack"
-    {
-        return pack(rest);
-    }
-    let [in_place, root_motion, outfits, characters @ .., out] = args.as_slice() else {
+    let [in_place, root_motion, kit, out] = args.as_slice() else {
         return Err(USAGE.into());
     };
-    if characters.is_empty() || characters.len() > SEXES.len() {
-        return Err(USAGE.into());
-    }
     let in_place = Gltf::from_slice(&std::fs::read(in_place)?)?;
     let root_motion = Gltf::from_slice(&std::fs::read(root_motion)?)?;
 
@@ -71,9 +100,11 @@ fn main() -> Result<()> {
         .nodes()
         .find(|n| n.mesh().is_some() && n.skin().is_some())
         .ok_or("no skinned mesh")?;
-    let whole: Vec<_> = primitives(mannequin)?
-        .into_iter()
-        .map(|p| (p, WHOLE))
+    let whole: Vec<_> = mannequin
+        .mesh()
+        .ok_or("no mesh")?
+        .primitives()
+        .map(|p| (p, WHOLE, part::AS_IS))
         .collect();
     let scale = engine::AVATAR_HEIGHT / height(&read_mesh(&in_place, &rig, &whole, None)?.0);
     let mut clips = Vec::new();
@@ -101,61 +132,73 @@ fn main() -> Result<()> {
         clips.push((name, clip, travel * scale));
     }
 
-    let mut atlas = Rgba::blank(ATLAS, ATLAS);
-    for garb in &OUTFITS {
-        let mut texture = resample(
-            &decode_png(&std::fs::read(
-                outfits.join(format!("T_{}_BaseColor.png", garb.name)),
-            )?)?,
-            [OUTFIT_SIDE; 2],
-        );
-        let mut cloth = Mask::blank(OUTFIT_SIDE);
-        for sex in SEXES {
-            let doc = open(&outfits.join(format!("{sex}_{}.gltf", garb.name)))?;
-            for prim in garments(&doc)? {
-                if garb.dyed.iter().any(|d| prim.0.ends_with(d)) {
-                    cloth.cover(&doc, &prim.1)?;
-                }
-            }
-        }
-        println!("{}:", garb.name);
-        mark_dye(&mut texture, |i, t| cloth.on[i] && (garb.cloth)(t));
-        atlas.paste(&texture, garb.region.at);
-    }
-
     let pelvis = rig.joint("pelvis")?;
     let mut bodies = Vec::new();
-    for (path, sex) in characters.iter().zip(SEXES) {
-        let doc = Gltf::from_slice(&std::fs::read(path)?)?;
+    for ((file, skin), hairdos) in BODIES.iter().zip(&HAIRDOS) {
+        let path = kit.join(file);
+        let doc = open(&path)?;
         let own = Rig::read(&doc)?;
         if own.names != rig.names || own.parents != rig.parents {
             return Err(format!("{} is not rigged like the clips", path.display()).into());
         }
-        let mut image = atlas.clone();
-        let bare = read_character(&doc, &own, &mut image)?;
-        let own_scale = engine::AVATAR_HEIGHT / height(&bare.0);
+        let mut atlas = Rgba::blank(ATLAS, ATLAS);
+        for (name, dir, region, tint) in TEXTURES {
+            let from = if name == "skin" {
+                kit.join(skin)
+            } else {
+                kit.join(dir).join(name)
+            };
+            let tile = region.size.map(|s| s / region.tiles);
+            let mut texture = resample(&decode_png(&std::fs::read(&from)?)?, tile);
+            prepare(&mut texture, tint);
+            for y in 0..region.tiles {
+                for x in 0..region.tiles {
+                    atlas.paste(&texture, [region.at[0] + x * tile[0], region.at[1] + y * tile[1]]);
+                }
+            }
+        }
+        let (mut verts, mut indices) = read_body(&doc, &own)?;
+        let own_scale = engine::AVATAR_HEIGHT / height(&verts);
+        for (k, hairdo) in hairdos.iter().enumerate() {
+            let hair = open(&kit.join(HAIR_DIR).join(format!("{hairdo}.gltf")))?;
+            let theirs = Rig::read(&hair)?;
+            if theirs.names != rig.names || theirs.parents != rig.parents {
+                return Err(format!("{hairdo} is not rigged like the clips").into());
+            }
+            // A vertex bound to a joint in the hair's bind pose keeps its
+            // place relative to that joint in the body's.
+            let fit: Vec<Mat4> = own
+                .inverse_bind
+                .iter()
+                .zip(&theirs.inverse_bind)
+                .map(|(ours, theirs)| ours.inverse() * *theirs)
+                .collect();
+            let code = part::HAIR + u8::try_from(k)?;
+            let (v, i) = read_mesh(&hair, &theirs, &tagged(&hair, code)?, Some(&fit))?;
+            let base = u16::try_from(verts.len())?;
+            verts.extend(v);
+            for i in i {
+                indices.push(base.checked_add(i).ok_or("over 65535 vertices")?);
+            }
+        }
         // Hips higher or lower than the clips' take longer or shorter strides.
         let stride =
             own.rest[pelvis].1.length() * own_scale / (rig.rest[pelvis].1.length() * scale);
         println!(
             "{}: {} vertices, {} triangles, stride x{stride:.3}",
             path.display(),
-            bare.0.len(),
-            bare.1.len() / 3,
+            verts.len(),
+            indices.len() / 3,
         );
-        let mut meshes = Vec::new();
-        for garb in &OUTFITS {
-            let file = outfits.join(format!("{sex}_{}.gltf", garb.name));
-            let worn = dress(&bare, &own, &open(&file)?, garb.region)
-                .map_err(|e| format!("{}: {e}", file.display()))?;
-            meshes.push((garb.outfit, worn));
+        for name in ["pelvis", "spine_03", "neck_01", "upperarm_l", "lowerarm_l", "hand_l", "thigh_l", "calf_l", "foot_l"] {
+            let at = own.inverse_bind[own.joint(name)?].inverse().w_axis.truncate() * own_scale;
+            println!("  {name:<10} {:>6.3} {:>6.3} {:>6.3}", at.x, at.y, at.z);
         }
-        meshes.insert(0, (Outfit::Bare, bare));
-        let image = image.png()?;
+        let image = atlas.png()?;
         println!("  {} byte texture", image.len());
         bodies.push(Body {
             rig: own,
-            meshes,
+            mesh: (verts, indices),
             scale: own_scale,
             stride,
             image,
@@ -168,75 +211,131 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-const USAGE: &str = "usage: bake_figures <UAL1_Standard.glb> <UAL1_Standard_RM.glb> <Outfits dir> <Elf_Male.glb> <Elf_Female.glb> <out.bin>";
+const USAGE: &str = "usage: bake_figures <UAL1_Standard.glb> <UAL1_Standard_RM.glb> <Universal Base Characters dir> <out.bin>";
 
-/// The prefix of each character's outfit files, in the order they come.
-const SEXES: [&str; 2] = ["Male", "Female"];
+/// The whole of a texture, for a mesh drawn over it as it is.
+const WHOLE: Region = Region {
+    at: [0, 0],
+    size: [ATLAS, ATLAS],
+    tiles: 1,
+};
+
+/// Where `name`'s texture lies in the atlas.
+fn region(name: &str) -> Result<Region> {
+    TEXTURES
+        .iter()
+        .find(|(n, ..)| *n == name)
+        .map(|(_, _, r, _)| *r)
+        .ok_or_else(|| format!("no place in the atlas for {name}").into())
+}
+
+/// Each skinned primitive of `doc`, in its texture's atlas region, every
+/// vertex tagged `code`.
+fn tagged(doc: &Gltf, code: u8) -> Result<Vec<(Primitive<'_>, Region, u8)>> {
+    let mut out = Vec::new();
+    for node in doc.nodes().filter(|n| n.skin().is_some()) {
+        for prim in node.mesh().ok_or("a skinned node with no mesh")?.primitives() {
+            out.push((prim.clone(), region(&texture_name(&prim)?)?, code));
+        }
+    }
+    Ok(out)
+}
+
+/// The file name of a primitive's base colour texture, or "skin" for the
+/// body's own, which the kit gives in its dark tone.
+fn texture_name(prim: &Primitive<'_>) -> Result<String> {
+    let material = prim.material();
+    if material.name().is_some_and(|n| n.starts_with("MI_Superhero")) {
+        return Ok("skin".into());
+    }
+    let image = material
+        .pbr_metallic_roughness()
+        .base_color_texture()
+        .ok_or("a material with no base colour texture")?
+        .texture()
+        .source();
+    let gltf::image::Source::Uri { uri, .. } = image.source() else {
+        return Err("a texture not in its own file".into());
+    };
+    // The kit's body files name some copies `*_png.png`.
+    Ok(uri.replace("_png.png", ".png"))
+}
+
+/// A body file's meshes as one: the body, its arms told apart, the brows
+/// to take the hair's colour, the eyes as they are.
+fn read_body(doc: &Gltf, rig: &Rig) -> Result<Mesh> {
+    let mut parts = Vec::new();
+    for (prim, region, _) in tagged(doc, part::AS_IS)? {
+        let name = prim.material().name().unwrap_or("").to_string();
+        let code = if name.starts_with("MI_Superhero") {
+            part::BODY
+        } else if name.starts_with("MI_Hair") {
+            part::BROWS
+        } else {
+            part::AS_IS
+        };
+        parts.push((prim, region, code));
+    }
+    let (mut verts, indices) = read_mesh(doc, rig, &parts, None)?;
+    let arm = rig.below(&["upperarm_l", "upperarm_r"])?;
+    for v in verts.iter_mut().filter(|v| v.part == part::BODY) {
+        let heaviest = (0..4).max_by_key(|&i| v.weights[i]).ok_or("no weights")?;
+        if arm[usize::from(v.joints[heaviest])] {
+            v.part = part::ARM;
+        }
+    }
+    Ok((verts, indices))
+}
+
+/// Makes a texture ready for `tint`.
+fn prepare(image: &mut Rgba, tint: Tint) {
+    let texels = image.pixels.chunks_exact(4);
+    match tint {
+        Tint::None => {}
+        Tint::Luma => {
+            let n = texels.len().max(1) as f32;
+            let mean = texels.map(|t| luma([t[0], t[1], t[2], 255])).sum::<f32>() / n;
+            let k = DYE_LUMA / mean.max(1e-4);
+            for t in image.pixels.chunks_exact_mut(4) {
+                let g = srgb(luma([t[0], t[1], t[2], 255]) * k);
+                t[..3].copy_from_slice(&[g; 3]);
+                t[3] = 255;
+            }
+        }
+        Tint::Each => {
+            // Skin is warm; the grey underwear and the gaps between the
+            // texture's islands are not, and stay out of the mean.
+            let skin: Vec<[f32; 3]> = texels
+                .filter(|t| t[0] > t[2].saturating_add(30))
+                .map(|t| [linear(t[0]), linear(t[1]), linear(t[2])])
+                .collect();
+            let n = skin.len().max(1) as f32;
+            let mut k = [0.0; 3];
+            for (c, k) in k.iter_mut().enumerate() {
+                *k = DYE_LUMA / (skin.iter().map(|s| s[c]).sum::<f32>() / n).max(1e-4);
+            }
+            for t in image.pixels.chunks_exact_mut(4) {
+                for c in 0..3 {
+                    t[c] = srgb(linear(t[c]) * k[c]);
+                }
+                t[3] = 255;
+            }
+        }
+    }
+}
+
+/// One body: its own rest pose and bind, its mesh, and its texture.
+struct Body {
+    rig: Rig,
+    mesh: Mesh,
+    scale: f32,
+    stride: f32,
+    image: Vec<u8>,
+}
 
 /// The top of the bind pose.
 fn height(verts: &[Vertex]) -> f32 {
     verts.iter().map(|v| v.pos.y).fold(f32::MIN, f32::max)
-}
-
-/// The atlas's side in texels: the character's own textures in one
-/// quarter, an outfit in each of the others, one still free.
-const ATLAS: u32 = 2048;
-/// The side of each quarter. The outfits' 4096 x 4096 textures shrink to
-/// it, which keeps a character's atlas and its mips near 22 MB on the GPU.
-const OUTFIT_SIDE: u32 = ATLAS / 2;
-
-/// An outfit from the Modular Character Outfits pack.
-struct Garb {
-    outfit: Outfit,
-    /// Its files are `{Male,Female}_{name}.gltf` and `T_{name}_BaseColor.png`.
-    name: &'static str,
-    region: Region,
-    /// The garments that take the player's colour, by the end of their
-    /// node's name.
-    dyed: &'static [&'static str],
-    /// Which of their texels are the cloth that takes it, rather than
-    /// leather, belts, or buckles.
-    cloth: fn([u8; 4]) -> bool,
-}
-
-const OUTFITS: [Garb; 2] = [
-    Garb {
-        outfit: Outfit::Peasant,
-        name: "Peasant",
-        region: Region {
-            at: [OUTFIT_SIDE, 0],
-            size: [OUTFIT_SIDE; 2],
-        },
-        dyed: &["_Body", "_Arms"],
-        cloth: pale,
-    },
-    Garb {
-        outfit: Outfit::Ranger,
-        name: "Ranger",
-        region: Region {
-            at: [0, OUTFIT_SIDE],
-            size: [OUTFIT_SIDE; 2],
-        },
-        dyed: &["_Body", "_Arms"],
-        cloth: green,
-    },
-];
-
-/// The peasant's undyed linen: light, and barely tinted.
-fn pale(t: [u8; 4]) -> bool {
-    luma(t) > 0.2 && saturation(t) < 0.4
-}
-
-/// The ranger's green tunic.
-fn green(t: [u8; 4]) -> bool {
-    let [r, g, b, _] = t.map(i32::from);
-    g > r + 10 && g > b + 10
-}
-
-fn saturation(t: [u8; 4]) -> f32 {
-    let [r, g, b, _] = t.map(f32::from);
-    let hi = r.max(g).max(b);
-    (hi - r.min(g).min(b)) / hi.max(1.0)
 }
 
 /// Linear luminance every dyed region is scaled to, so the shader turns a
@@ -249,118 +348,9 @@ const DYE_LUMA: f32 = 0.05;
 struct Region {
     at: [u32; 2],
     size: [u32; 2],
-}
-
-/// The whole of a texture, for a mesh drawn over it as it is.
-const WHOLE: Region = Region {
-    at: [0, 0],
-    size: [ATLAS, ATLAS],
-};
-
-#[derive(Copy, Clone, PartialEq)]
-enum Dye {
-    /// Keeps its own colour.
-    None,
-    /// The dark brown underwear on a body texture.
-    Underwear,
-    /// All of it.
-    Whole,
-}
-
-impl Dye {
-    fn marks(self, t: [u8; 4]) -> bool {
-        match self {
-            Dye::None => false,
-            Dye::Underwear => underwear(t),
-            Dye::Whole => true,
-        }
-    }
-}
-
-/// The parts of a Fantasy Races character, found by the end of their mesh
-/// node's name, and where each goes in the atlas. Anything else, such as
-/// the horns, is left out.
-const PARTS: [(&str, Region, Dye); 3] = [
-    (
-        "_Body",
-        Region {
-            at: [0, 0],
-            size: [OUTFIT_SIDE, OUTFIT_SIDE * 3 / 4],
-        },
-        Dye::Underwear,
-    ),
-    (
-        "_Hair",
-        Region {
-            at: [0, OUTFIT_SIDE * 3 / 4],
-            size: [OUTFIT_SIDE / 2, OUTFIT_SIDE / 4],
-        },
-        Dye::Whole,
-    ),
-    (
-        "_Eyes",
-        Region {
-            at: [OUTFIT_SIDE / 2, OUTFIT_SIDE * 3 / 4],
-            size: [OUTFIT_SIDE / 4, OUTFIT_SIDE / 4],
-        },
-        Dye::None,
-    ),
-];
-
-/// A character's parts as one mesh, their textures pasted into `atlas`.
-fn read_character(doc: &Gltf, rig: &Rig, atlas: &mut Rgba) -> Result<Mesh> {
-    let mut parts = Vec::new();
-    for (suffix, region, dye) in PARTS {
-        let node = doc
-            .nodes()
-            .find(|n| n.skin().is_some() && n.name().is_some_and(|m| m.ends_with(suffix)))
-            .ok_or_else(|| format!("no mesh named *{suffix}"))?;
-        let mesh = node.mesh().ok_or("a part with no mesh")?;
-        let prim = mesh.primitives().next().ok_or("a part with no primitive")?;
-        let texture = prim
-            .material()
-            .pbr_metallic_roughness()
-            .base_color_texture()
-            .ok_or_else(|| format!("*{suffix} has no base colour texture"))?
-            .texture()
-            .source();
-        let mut part = resample(&decode_png(embedded(doc, texture)?)?, region.size);
-        mark_dye(&mut part, |_, t| dye.marks(t));
-        atlas.paste(&part, region.at);
-        parts.extend(primitives(node)?.into_iter().map(|p| (p, region)));
-    }
-    read_mesh(doc, rig, &parts, None)
-}
-
-/// Every primitive of `node`'s mesh.
-fn primitives(node: Node<'_>) -> Result<Vec<Primitive<'_>>> {
-    Ok(node.mesh().ok_or("no mesh")?.primitives().collect())
-}
-
-/// An outfit's garments: each primitive of its skinned meshes and the name
-/// of its node. The hood is left out, so the elf's hair and ears show, and
-/// so is the bare skin of the pack's own body, which the elf's replaces.
-fn garments(doc: &Gltf) -> Result<Vec<(String, Primitive<'_>)>> {
-    let mut out = Vec::new();
-    for node in doc.nodes().filter(|n| n.skin().is_some()) {
-        let name = node.name().unwrap_or("");
-        if name.contains("Hood") {
-            continue;
-        }
-        for prim in primitives(node)? {
-            if !prim
-                .material()
-                .name()
-                .is_some_and(|m| m.starts_with("MI_Regular"))
-            {
-                out.push((name.to_string(), prim));
-            }
-        }
-    }
-    if out.is_empty() {
-        return Err("no garments".into());
-    }
-    Ok(out)
+    /// How many times the texture repeats across it each way, for meshes
+    /// whose coordinates run past 1 over a texture that tiles.
+    tiles: u32,
 }
 
 /// A glTF file, its one buffer read into `blob` as a GLB's would be.
@@ -378,247 +368,6 @@ fn open(path: &Path) -> Result<Gltf> {
         doc.blob = Some(std::fs::read(&bin).map_err(|e| format!("{}: {e}", bin.display()))?);
     }
     Ok(doc)
-}
-
-/// Which texels of a square texture some triangles' texture coordinates
-/// cover.
-struct Mask {
-    side: u32,
-    on: Vec<bool>,
-}
-
-impl Mask {
-    fn blank(side: u32) -> Mask {
-        Mask {
-            side,
-            on: vec![false; (side * side) as usize],
-        }
-    }
-
-    /// Marks the texels `prim`'s triangles cover, and a texel around them
-    /// so filtering at their edges stays inside.
-    fn cover(&mut self, doc: &Gltf, prim: &Primitive<'_>) -> Result<()> {
-        let reader = prim.reader(|b| blob(doc, b));
-        let uvs: Vec<[f32; 2]> = reader
-            .read_tex_coords(0)
-            .ok_or("no texture coordinates")?
-            .into_f32()
-            .collect();
-        let indices: Vec<u32> = reader
-            .read_indices()
-            .ok_or("no indices")?
-            .into_u32()
-            .collect();
-        let s = self.side as f32;
-        for tri in indices.chunks_exact(3) {
-            let [a, b, c] = [0, 1, 2].map(|k| {
-                let [u, v] = uvs[tri[k] as usize];
-                glam::Vec2::new(u * s, v * s)
-            });
-            let lo = a.min(b).min(c).floor() - 1.0;
-            let hi = a.max(b).max(c).ceil() + 1.0;
-            let area = (b - a).perp_dot(c - a);
-            if area.abs() < 1e-9 {
-                continue;
-            }
-            for y in lo.y.max(0.0) as u32..(hi.y.min(s) as u32) {
-                for x in lo.x.max(0.0) as u32..(hi.x.min(s) as u32) {
-                    let p = glam::Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
-                    // Within a texel of the triangle: each edge's distance.
-                    let inside = [(a, b), (b, c), (c, a)].iter().all(|&(e0, e1)| {
-                        let edge = e1 - e0;
-                        edge.perp_dot(p - e0) * area.signum() / edge.length().max(1e-6) > -1.0
-                    });
-                    if inside {
-                        self.on[(y * self.side + x) as usize] = true;
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
-/// How far a garment may lie inside or outside the body, along its normal,
-/// and still cover it: in metres in the bind pose.
-const UNDER: f32 = 0.04;
-const OVER: f32 = 0.06;
-/// How far along the body a seam between two garments may run and still
-/// count as covered.
-const SEAM: f32 = 0.03;
-
-/// Which of `body`'s vertices lie under `clothes` in the bind pose. Only
-/// garment triangles facing the same way as the vertex count, so a hand by
-/// a sleeve's open end, or a forearm past a cuff, stays bare.
-///
-/// A vertex is covered if the line along its normal, from `UNDER` inside
-/// to `OVER` outside, crosses a garment. It is also covered if garments
-/// surround it on every side within `SEAM` along the body, at the same
-/// depth: the outfits are cut for the pack's slimmer body, so on an elf a
-/// trouser hem and a boot's cuff both sit inside the calf, and the line
-/// from a vertex between them meets neither. Skin past a cuff or collar
-/// has garment on one side only.
-fn covered(body: &[Vertex], clothes: &Mesh) -> Vec<bool> {
-    let tris: Vec<([Vec3; 3], Vec3, Vec3, Vec3)> = clothes
-        .1
-        .chunks_exact(3)
-        .filter_map(|t| {
-            let p = [0, 1, 2].map(|k| clothes.0[usize::from(t[k])].pos);
-            let n = (p[1] - p[0]).cross(p[2] - p[0]).try_normalize()?;
-            let lo = p[0].min(p[1]).min(p[2]);
-            let hi = p[0].max(p[1]).max(p[2]);
-            Some((p, n, lo, hi))
-        })
-        .collect();
-    body.iter()
-        .map(|v| {
-            let from = v.pos - v.normal * UNDER;
-            let along = v.normal * (UNDER + OVER);
-            let (lo, hi) = (from.min(from + along), from.max(from + along));
-            let facing = tris.iter().filter(|t| t.1.dot(v.normal) > 0.2);
-            let mut sides = Vec::new();
-            for &(p, _, tlo, thi) in facing {
-                if tlo.cmple(hi).all() && thi.cmpge(lo).all() && crosses(from, along, p) {
-                    return true;
-                }
-                let to = (p[0] + p[1] + p[2]) / 3.0 - v.pos;
-                let depth = to.dot(v.normal);
-                let flat = to - v.normal * depth;
-                if (-UNDER..=OVER).contains(&depth) && flat.length() < SEAM {
-                    sides.push(flat.normalize_or_zero());
-                }
-            }
-            let (t1, t2) = v.normal.any_orthonormal_pair();
-            (0..8).all(|k| {
-                let (sin, cos) = (k as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
-                let way = t1 * cos + t2 * sin;
-                sides.iter().any(|s| s.dot(way) > 0.3)
-            })
-        })
-        .collect()
-}
-
-/// Whether the segment from `from` to `from + along` crosses triangle `p`.
-fn crosses(from: Vec3, along: Vec3, p: [Vec3; 3]) -> bool {
-    let (e1, e2) = (p[1] - p[0], p[2] - p[0]);
-    let h = along.cross(e2);
-    let det = e1.dot(h);
-    if det.abs() < 1e-12 {
-        return false;
-    }
-    let s = (from - p[0]) / det;
-    let u = s.dot(h);
-    let q = s.cross(e1);
-    let v = along.dot(q);
-    let t = e2.dot(q);
-    (0.0..=1.0).contains(&u) && v >= 0.0 && u + v <= 1.0 && (0.0..=1.0).contains(&t)
-}
-
-/// Raises what hangs from the feet in `clothes` so its lowest point meets
-/// `body`'s, each vertex by how much of it the feet carry. A garment keeps
-/// its offset from each joint, and an elf's ankle can sit lower than the
-/// pack's body's, which would sink the boots' soles into the ground.
-fn stand_on_soles(clothes: &mut [Vertex], body: &[Vertex], rig: &Rig) -> Result<()> {
-    let feet = [rig.joint("foot_l")?, rig.joint("foot_r")?];
-    let below = |mut j: usize| loop {
-        if feet.contains(&j) {
-            return true;
-        }
-        match rig.parents[j] {
-            Some(p) => j = p,
-            None => return false,
-        }
-    };
-    let low = |verts: &[Vertex]| verts.iter().map(|v| v.pos.y).fold(f32::INFINITY, f32::min);
-    let sink = low(body) - low(clothes);
-    if sink <= 0.0 {
-        return Ok(());
-    }
-    for v in clothes {
-        let carried: f32 = v
-            .joints
-            .iter()
-            .zip(v.weights)
-            .filter(|&(&j, _)| below(usize::from(j)))
-            .map(|(_, w)| f32::from(w) / 255.0)
-            .sum();
-        v.pos.y += sink * carried;
-    }
-    println!("  raised the soles {sink:.3}");
-    Ok(())
-}
-
-/// `bare` in the outfit `doc` holds: its garments moved from the pack's
-/// bind pose onto `rig`'s, textured from `region`, with every body
-/// triangle they wholly cover cut away.
-fn dress(bare: &Mesh, rig: &Rig, doc: &Gltf, region: Region) -> Result<Mesh> {
-    let theirs = Rig::read(doc)?;
-    if theirs.names != rig.names || theirs.parents != rig.parents {
-        return Err("not rigged like the character".into());
-    }
-    // A vertex bound to a joint in the pack's bind pose keeps its place
-    // relative to that joint in the character's.
-    let fit: Vec<Mat4> = rig
-        .inverse_bind
-        .iter()
-        .zip(&theirs.inverse_bind)
-        .map(|(ours, theirs)| ours.inverse() * *theirs)
-        .collect();
-    let parts: Vec<_> = garments(doc)?
-        .into_iter()
-        .map(|(_, p)| (p, region))
-        .collect();
-    let mut clothes = read_mesh(doc, &theirs, &parts, Some(&fit))?;
-    stand_on_soles(&mut clothes.0, &bare.0, rig)?;
-    let hidden = covered(&bare.0, &clothes);
-    let mut verts = Vec::new();
-    let mut indices = Vec::new();
-    let mut kept: Vec<Option<u16>> = vec![None; bare.0.len()];
-    let mut cut = 0;
-    for tri in bare.1.chunks_exact(3) {
-        if tri.iter().all(|&i| hidden[usize::from(i)]) {
-            cut += 1;
-            continue;
-        }
-        for &i in tri {
-            let at = match kept[usize::from(i)] {
-                Some(at) => at,
-                None => {
-                    let at = u16::try_from(verts.len())?;
-                    verts.push(bare.0[usize::from(i)].clone());
-                    kept[usize::from(i)] = Some(at);
-                    at
-                }
-            };
-            indices.push(at);
-        }
-    }
-    let base = u16::try_from(verts.len())?;
-    verts.extend(clothes.0);
-    for i in clothes.1 {
-        indices.push(base.checked_add(i).ok_or("over 65535 vertices")?);
-    }
-    println!(
-        "  cut {cut} of {} body triangles; {} vertices, {} triangles",
-        bare.1.len() / 3,
-        verts.len(),
-        indices.len() / 3
-    );
-    Ok((verts, indices))
-}
-
-/// The bytes of an image stored in the GLB's binary chunk.
-fn embedded<'a>(doc: &'a Gltf, image: gltf::Image<'_>) -> Result<&'a [u8]> {
-    let gltf::image::Source::View { view, mime_type } = image.source() else {
-        return Err("the texture is not embedded".into());
-    };
-    if mime_type != "image/png" {
-        return Err(format!("a {mime_type} texture, not PNG").into());
-    }
-    let bin = doc.blob.as_deref().ok_or("no binary chunk")?;
-    Ok(bin
-        .get(view.offset()..view.offset() + view.length())
-        .ok_or("texture out of range")?)
 }
 
 /// An sRGB image, four bytes a texel.
@@ -761,61 +510,6 @@ fn luma(t: [u8; 4]) -> f32 {
     0.2126 * linear(t[0]) + 0.7152 * linear(t[1]) + 0.0722 * linear(t[2])
 }
 
-/// Whether a body texel is the underwear's dark brown rather than skin:
-/// darker than any skin, and still a warm brown rather than a shadow.
-fn underwear(t: [u8; 4]) -> bool {
-    let [r, g, b, _] = t.map(f32::from);
-    let hi = r.max(g).max(b);
-    let lo = r.min(g).min(b);
-    let saturation = (hi - lo) / hi.max(1.0);
-    hi < 120.0 && saturation > 0.5 && r >= g && g >= b
-}
-
-/// Sets alpha to 255 where `dyed`, given each texel's index and colour,
-/// says it takes the player's colour and 0 elsewhere, and scales the dyed
-/// texels so their mean luminance is `DYE_LUMA`.
-fn mark_dye(image: &mut Rgba, on: impl Fn(usize, [u8; 4]) -> bool) {
-    let mut dyed = Vec::new();
-    for (i, t) in image.pixels.chunks_exact_mut(4).enumerate() {
-        let on = on(i, [t[0], t[1], t[2], t[3]]);
-        t[3] = if on { 255 } else { 0 };
-        if on {
-            dyed.push(i);
-        }
-    }
-    if dyed.is_empty() {
-        return;
-    }
-    let texel = |p: &[u8], i: usize| [p[i * 4], p[i * 4 + 1], p[i * 4 + 2], p[i * 4 + 3]];
-    let mean = dyed
-        .iter()
-        .map(|&i| luma(texel(&image.pixels, i)))
-        .sum::<f32>()
-        / dyed.len() as f32;
-    let k = DYE_LUMA / mean.max(1e-4);
-    for &i in &dyed {
-        for c in 0..3 {
-            let v = &mut image.pixels[i * 4 + c];
-            *v = srgb(linear(*v) * k);
-        }
-    }
-    println!(
-        "  dyed {} of {} texels, mean luminance {mean:.3}",
-        dyed.len(),
-        image.pixels.len() / 4
-    );
-}
-
-/// One character: its own rest pose and bind, a mesh per outfit, and
-/// texture.
-struct Body {
-    rig: Rig,
-    meshes: Vec<(Outfit, Mesh)>,
-    scale: f32,
-    stride: f32,
-    image: Vec<u8>,
-}
-
 /// The skinned skeleton in parent-before-child order.
 #[derive(Clone)]
 struct Rig {
@@ -912,6 +606,21 @@ impl Rig {
             inverse_bind,
             from_skin,
         })
+    }
+
+    /// Per joint, whether it is one of `roots` or below one.
+    fn below(&self, roots: &[&str]) -> Result<Vec<bool>> {
+        let mut out = vec![false; self.names.len()];
+        for r in roots {
+            out[self.joint(r)?] = true;
+        }
+        // Parents come before children.
+        for j in 0..out.len() {
+            if let Some(p) = self.parents[j] {
+                out[j] |= out[p];
+            }
+        }
+        Ok(out)
     }
 
     fn joint(&self, name: &str) -> Result<usize> {
@@ -1105,21 +814,24 @@ struct Vertex {
     uv: [f32; 2],
     joints: [u8; 4],
     weights: [u8; 4],
+    /// What it is part of: see `figure::part`.
+    part: u8,
 }
 
 /// Every vertex of the skinned primitives `parts`, welded, and their
-/// triangles, each part's texture coordinates moved into its atlas region.
+/// triangles, each part's texture coordinates moved into its atlas region
+/// and its vertices tagged with its part code.
 /// With `fit`, each vertex moves as the blend of its joints' `fit`.
 fn read_mesh(
     doc: &Gltf,
     rig: &Rig,
-    parts: &[(Primitive<'_>, Region)],
+    parts: &[(Primitive<'_>, Region, u8)],
     fit: Option<&[Mat4]>,
 ) -> Result<Mesh> {
     let mut verts = Vec::new();
     let mut indices = Vec::new();
     let mut seen: BTreeMap<Vec<u8>, u16> = BTreeMap::new();
-    for (prim, region) in parts {
+    for (prim, region, code) in parts {
         let reader = prim.reader(|b| blob(doc, b));
         let pos: Vec<[f32; 3]> = reader.read_positions().ok_or("no positions")?.collect();
         let nrm: Vec<[f32; 3]> = reader.read_normals().ok_or("no normals")?.collect();
@@ -1127,14 +839,20 @@ fn read_mesh(
             Some(t) => t.into_f32().collect(),
             None => vec![[0.0; 2]; pos.len()],
         };
-        if uvs.iter().flatten().any(|c| !(0.0..=1.0).contains(c)) {
-            return Err("texture coordinates outside [0, 1]".into());
+        let (lo, hi) = uvs
+            .iter()
+            .flatten()
+            .fold((f32::MAX, f32::MIN), |(lo, hi), &c| (lo.min(c), hi.max(c)));
+        let tiles = region.tiles as f32;
+        if lo < 0.0 || hi > tiles {
+            let what = prim.material().name().unwrap_or("?").to_string();
+            return Err(format!("{what}: texture coordinates from {lo} to {hi}, outside [0, {tiles}]").into());
         }
         let place = |[u, v]: [f32; 2]| {
             let s = ATLAS as f32;
             [
-                (region.at[0] as f32 + u * region.size[0] as f32) / s,
-                (region.at[1] as f32 + v * region.size[1] as f32) / s,
+                (region.at[0] as f32 + u / tiles * region.size[0] as f32) / s,
+                (region.at[1] as f32 + v / tiles * region.size[1] as f32) / s,
             ]
         };
         let jts: Vec<[u16; 4]> = reader
@@ -1174,6 +892,7 @@ fn read_mesh(
                 joints,
                 uv: place(uvs[i]),
                 weights: quantise_weights(wts[i])?,
+                part: *code,
             };
             let key = vertex_bytes(&v, 1.0);
             let at = match seen.get(&key) {
@@ -1214,7 +933,7 @@ fn vertex_bytes(v: &Vertex, scale: f32) -> Vec<u8> {
     for c in v.normal.to_array() {
         b.push(((c * 127.0).round() as i8) as u8);
     }
-    b.push(0);
+    b.push(v.part);
     for c in v.uv {
         b.extend(((c * 65535.0).round() as u16).to_le_bytes());
     }
@@ -1229,13 +948,11 @@ fn blob<'a>(doc: &'a Gltf, _: gltf::Buffer<'_>) -> Option<&'a [u8]> {
     doc.blob.as_deref()
 }
 
-/// An LSFG file: version 3, which carries outfits, if any body has more
-/// than its `Bare` mesh, else version 2.
+/// An LSFG file, version 2: one mesh per body.
 fn write(rig: &Rig, scale: f32, clips: &[(&str, Clip, f32)], bodies: &[Body]) -> Result<Vec<u8>> {
-    let dressed = bodies.iter().any(|b| b.meshes.len() > 1);
     let mut b = Vec::new();
     b.extend(b"LSFG");
-    b.extend(if dressed { 3u32 } else { 2u32 }.to_le_bytes());
+    b.extend(2u32.to_le_bytes());
     b.extend(u16::try_from(rig.names.len())?.to_le_bytes());
     for j in 0..rig.names.len() {
         name(&mut b, &rig.names[j])?;
@@ -1292,21 +1009,14 @@ fn write(rig: &Rig, scale: f32, clips: &[(&str, Clip, f32)], bodies: &[Body]) ->
                 }
             }
         }
-        if dressed {
-            b.push(u8::try_from(body.meshes.len())?);
+        let (verts, indices) = &body.mesh;
+        b.extend(u32::try_from(verts.len())?.to_le_bytes());
+        for v in verts {
+            b.extend(vertex_bytes(v, body.scale));
         }
-        for (outfit, (verts, indices)) in &body.meshes {
-            if dressed {
-                b.push(*outfit as u8);
-            }
-            b.extend(u32::try_from(verts.len())?.to_le_bytes());
-            for v in verts {
-                b.extend(vertex_bytes(v, body.scale));
-            }
-            b.extend(u32::try_from(indices.len())?.to_le_bytes());
-            for i in indices {
-                b.extend(i.to_le_bytes());
-            }
+        b.extend(u32::try_from(indices.len())?.to_le_bytes());
+        for i in indices {
+            b.extend(i.to_le_bytes());
         }
         b.extend(u32::try_from(body.image.len())?.to_le_bytes());
         b.extend(&body.image);
@@ -1328,467 +1038,4 @@ fn name(b: &mut Vec<u8>, s: &str) -> Result<()> {
     b.push(u8::try_from(s.len())?);
     b.extend(s.as_bytes());
     Ok(())
-}
-
-/// The clips a beast plays, in `engine::figure`'s order: idle, walk, the
-/// two faster gaits (one gallop serves both), and the airborne loop.
-const BEAST_CLIPS: [&str; 4] = ["Idle", "Walk", "Gallop", "Gallop_Jump"];
-/// How an animal's file names its parts: the joint it all hangs from, its
-/// head, the leg joints its feet hang from (front left and right, then
-/// back), and its file's clip for each of `BEAST_CLIPS`.
-struct Profile {
-    root: &'static str,
-    head: &'static str,
-    feet: [&'static str; 4],
-    clips: [&'static str; 4],
-}
-
-/// Quaternius's Ultimate Animated Animal Pack.
-const ANIMAL: Profile = Profile {
-    root: "Body",
-    head: "Head",
-    feet: ["FrontLowerLeg.L", "FrontLowerLeg.R", "BackLowerLeg.L", "BackLowerLeg.R"],
-    clips: BEAST_CLIPS,
-};
-
-/// Quaternius's spider: eight legs, of which the front and back pairs'
-/// tips stand for feet; its walk serves for a gallop too.
-const SPIDER: Profile = Profile {
-    root: "Root",
-    head: "Head",
-    feet: ["FrontFoot.L", "FrontFoot2.R", "BackFoot.L", "BackFoot.R"],
-    clips: [
-        "SpiderArmature|Spider_Idle",
-        "SpiderArmature|Spider_Walk",
-        "SpiderArmature|Spider_Walk",
-        "SpiderArmature|Spider_Jump",
-    ],
-};
-
-fn profile(name: &str) -> Result<&'static Profile> {
-    match name {
-        "animal" => Ok(&ANIMAL),
-        "spider" => Ok(&SPIDER),
-        _ => Err(format!("no rig profile {name}: animal or spider").into()),
-    }
-}
-/// The palette texture: one `CELL`-texel square of flat colour per
-/// material, so mips stay flat down to `CELL` = 1.
-const PALETTE: u32 = 128;
-const CELL: u32 = 8;
-
-/// Bakes `--beasts Deer.glb=1.35 Fox.glb=0.6 ... out.bin`: each animal
-/// from Quaternius's Ultimate Animated Animal Pack as its own skeleton,
-/// clips, and body, in a file of `LSFG` blobs:
-///
-/// ```text
-/// "LSBS" u8 count, each: u32 length, then an LSFG file of one body
-/// ```
-///
-/// Each is turned to face +Z with its feet on y = 0, and scaled so its
-/// bind pose stands the given number of metres tall.
-fn beasts(args: &[PathBuf]) -> Result<()> {
-    let [inputs @ .., out] = args else {
-        return Err(BEAST_USAGE.into());
-    };
-    if inputs.is_empty() {
-        return Err(BEAST_USAGE.into());
-    }
-    let mut file = Vec::new();
-    file.extend(b"LSBS");
-    file.push(u8::try_from(inputs.len())?);
-    for input in inputs {
-        let spec = input.to_str().ok_or("a path that is not UTF-8")?;
-        let (path, tall) = spec.rsplit_once('=').ok_or(BEAST_USAGE)?;
-        let tall: f32 = tall.parse()?;
-        let blob = beast(&std::fs::read(path)?, tall, &ANIMAL).map_err(|e| format!("{path}: {e}"))?;
-        println!("{path}: {} bytes", blob.len());
-        file.extend(u32::try_from(blob.len())?.to_le_bytes());
-        file.extend(blob);
-    }
-    std::fs::write(out, &file)?;
-    println!("{} bytes", file.len());
-    Ok(())
-}
-
-const BEAST_USAGE: &str = "usage: bake_figures --beasts <Animal.glb=metres tall>... <out.bin>";
-
-/// Bakes `--pack out.bin Spider=spider.glb=1.1@spider ...`: a pack the game
-/// loads when a leg needs it and drops after, each body named for the
-/// `engine::figure::Character` it is:
-///
-/// ```text
-/// "LSPK" u8 count, each: u8 name length, name, u32 length, an LSFG file
-/// ```
-fn pack(args: &[PathBuf]) -> Result<()> {
-    let [out, inputs @ ..] = args else {
-        return Err(PACK_USAGE.into());
-    };
-    if inputs.is_empty() {
-        return Err(PACK_USAGE.into());
-    }
-    let mut file = Vec::new();
-    file.extend(b"LSPK");
-    file.push(u8::try_from(inputs.len())?);
-    for input in inputs {
-        let spec = input.to_str().ok_or("a path that is not UTF-8")?;
-        let (spec, rig) = spec.rsplit_once('@').unwrap_or((spec, "animal"));
-        let (name, rest) = spec.split_once('=').ok_or(PACK_USAGE)?;
-        let (path, tall) = rest.rsplit_once('=').ok_or(PACK_USAGE)?;
-        let blob = beast(&std::fs::read(path)?, tall.parse()?, profile(rig)?).map_err(|e| format!("{path}: {e}"))?;
-        println!("{name} from {path}: {} bytes", blob.len());
-        file.push(u8::try_from(name.len())?);
-        file.extend(name.as_bytes());
-        file.extend(u32::try_from(blob.len())?.to_le_bytes());
-        file.extend(blob);
-    }
-    std::fs::write(out, &file)?;
-    println!("{} bytes", file.len());
-    Ok(())
-}
-
-const PACK_USAGE: &str = "usage: bake_figures --pack <out.bin> <Character=Model.glb=metres tall[@rig]>...";
-
-/// One animal as an LSFG file, its parts named as `profile` says.
-fn beast(bytes: &[u8], tall: f32, profile: &Profile) -> Result<Vec<u8>> {
-    let doc = Gltf::from_slice(bytes)?;
-    let mut rig = Rig::read(&doc)?;
-    // The body is the root that matters; IK targets are roots of their own
-    // under the same armature.
-    let root = rig.joint(profile.root)?;
-    let roots = rig.roots.clone();
-    if !roots.contains(&root) || roots.iter().any(|&r| rig.prefix[r] != rig.prefix[root]) {
-        return Err("the roots hang from different armatures".into());
-    }
-    // The armature is scaled (by 100 in these files). Folding it into the
-    // root drops the scale, so carry it in every other joint's offset: a
-    // uniform scale above the root is the same as scaling every bone.
-    let (s3, _, _) = rig.prefix[root].to_scale_rotation_translation();
-    if (s3.x - s3.y).abs() > 1e-3 * s3.x || (s3.x - s3.z).abs() > 1e-3 * s3.x {
-        return Err(format!("the armature scales unevenly: {s3}").into());
-    }
-    let s = s3.x;
-    let unscale = |frame: &mut [(Quat, Vec3)]| {
-        for (j, f) in frame.iter_mut().enumerate() {
-            if !roots.contains(&j) {
-                f.1 *= s;
-            }
-        }
-    };
-    // Sample first: joints a clip leaves alone keep the file's rest.
-    let mut clips = Vec::new();
-    for (name, from) in BEAST_CLIPS.into_iter().zip(profile.clips) {
-        let mut clip = rig.sample(&doc, from)?;
-        for f in &mut clip.frames {
-            unscale(f);
-        }
-        clips.push((name, clip));
-    }
-    unscale(&mut rig.rest);
-    let rest_world = rig.world(&rig.rest);
-    // The skinned mesh's place in the world is its bind pose; each joint's
-    // inverse bind says where the joint stood then. The node rest is just
-    // whatever pose the file was saved in.
-    let skinned = doc
-        .nodes()
-        .find(|n| n.mesh().is_some() && n.skin().is_some())
-        .ok_or("no skinned mesh")?;
-    let bind = global(&doc, skinned.index())?;
-    let unit = Mat4::from_scale(Vec3::splat(1.0 / s));
-    let mut joint_bind: Vec<Mat4> = rig
-        .inverse_bind
-        .iter()
-        .map(|ibm| bind * ibm.inverse() * unit)
-        .collect();
-    for (j, m) in joint_bind.iter().enumerate() {
-        let (sc, _, _) = m.to_scale_rotation_translation();
-        if (sc - Vec3::ONE).abs().max_element() > 1e-2 {
-            return Err(format!("joint {} binds at scale {sc}", rig.names[j]).into());
-        }
-    }
-
-    let (mut verts, indices, image) = beast_mesh(&doc, &rig, bind, s, &joint_bind)?;
-
-    // Face +Z: the head ahead of the body.
-    let ahead = (rest_world[rig.joint(profile.head)?].w_axis - rest_world[root].w_axis).truncate();
-    let turn = Quat::from_rotation_y(-ahead.x.atan2(ahead.z));
-    // Feet on the ground.
-    let ground = verts
-        .iter()
-        .map(|v| (turn * v.pos).y)
-        .fold(f32::INFINITY, f32::min);
-    let place = |(r, t): (Quat, Vec3)| (turn * r, turn * t - Vec3::Y * ground);
-    for &r in &roots {
-        rig.rest[r] = place(rig.rest[r]);
-        for (_, clip) in &mut clips {
-            for f in &mut clip.frames {
-                f[r] = place(f[r]);
-            }
-        }
-    }
-    for v in &mut verts {
-        v.pos = turn * v.pos - Vec3::Y * ground;
-        v.normal = (turn * v.normal).normalize_or(Vec3::Y);
-    }
-    let moved = Mat4::from_translation(-Vec3::Y * ground) * Mat4::from_quat(turn);
-    for m in &mut joint_bind {
-        *m = moved * *m;
-    }
-    rig.inverse_bind = joint_bind.iter().map(|m| m.inverse()).collect();
-    let scale = tall / height(&verts);
-
-    // Pin the root over its rest spot, measuring any drift as travel.
-    // Each hoof is the lowest bind vertex its leg carries.
-    let mut hooves = Vec::new();
-    for name in profile.feet {
-        let j = rig.joint(name)?;
-        let low = verts
-            .iter()
-            .filter(|v| v.joints[0] == j as u8 && v.weights[0] > 200)
-            .map(|v| v.pos)
-            .min_by(|a, b| a.y.total_cmp(&b.y))
-            .ok_or_else(|| format!("nothing hangs from {name}"))?;
-        hooves.push((j, rig.inverse_bind[j].transform_point3(low)));
-    }
-    let mut baked = Vec::new();
-    for (name, mut clip) in clips {
-        let (Some(first), Some(last)) = (clip.frames.first(), clip.frames.last()) else {
-            return Err("empty clip".into());
-        };
-        let drift = (last[root].1 - first[root].1).with_y(0.0).length();
-        for f in &mut clip.frames {
-            f[root].1.x = rig.rest[root].1.x;
-            f[root].1.z = rig.rest[root].1.z;
-        }
-        let travel = if name == "Walk" || name == "Gallop" {
-            // A loop that carries its root forward says how far; one in
-            // place says it by how far a planted foot slides back.
-            let stride = if drift > 0.05 * tall / scale {
-                drift
-            } else {
-                stance(&rig, &clip, &hooves)
-            };
-            clip.align(&rig, profile.feet[0], profile.feet[1])?;
-            stride
-        } else {
-            0.0
-        };
-        println!(
-            "  {name}: {} frames over {:.3} s, {:.3} m per loop",
-            clip.frames.len(),
-            clip.duration,
-            travel * scale
-        );
-        baked.push((name, clip, travel * scale));
-    }
-    println!(
-        "  {} joints, {} vertices, {} triangles, x{scale:.3}",
-        rig.names.len(),
-        verts.len(),
-        indices.len() / 3
-    );
-    let body = Body {
-        rig: rig.clone(),
-        meshes: vec![(Outfit::Bare, (verts, indices))],
-        scale,
-        stride: 1.0,
-        image,
-    };
-    write(&rig, scale, &baked, std::slice::from_ref(&body))
-}
-
-/// The ground a loop covers: how fast a hoof on the ground slides back,
-/// the mean over `hooves`, times the loop's length. Each hoof is a joint
-/// and a point in its frame.
-fn stance(rig: &Rig, clip: &Clip, hooves: &[(usize, Vec3)]) -> f32 {
-    let at: Vec<Vec<Vec3>> = clip
-        .frames
-        .iter()
-        .map(|f| {
-            let w = rig.world(f);
-            hooves
-                .iter()
-                .map(|&(j, p)| w[j].transform_point3(p))
-                .collect()
-        })
-        .collect();
-    let mut speed = 0.0;
-    for k in 0..hooves.len() {
-        let (lo, hi) = at.iter().fold((f32::INFINITY, f32::MIN), |(a, b), f| {
-            (a.min(f[k].y), b.max(f[k].y))
-        });
-        let down = |f: &Vec<Vec3>| f[k].y <= lo + 0.1 * (hi - lo);
-        let (mut back, mut frames) = (0.0, 0.0);
-        for w in at.windows(2) {
-            if down(&w[0]) && down(&w[1]) {
-                back += w[0][k].z - w[1][k].z;
-                frames += 1.0;
-            }
-        }
-        if frames > 0.0 {
-            speed += back / frames * RATE;
-        }
-    }
-    let slid = (speed / hooves.len() as f32 * clip.duration).max(0.0);
-    if slid > 0.0 {
-        return slid;
-    }
-    // Feet that step forward and stay planted, never sliding back: each
-    // covers its step's length once a loop.
-    let reach: f32 = (0..hooves.len())
-        .map(|k| {
-            let (lo, hi) = at.iter().fold((f32::INFINITY, f32::MIN), |(a, b), f| (a.min(f[k].z), b.max(f[k].z)));
-            hi - lo
-        })
-        .sum();
-    reach / hooves.len() as f32
-}
-
-/// The animal's meshes in the world's bind pose: the skinned body, and any
-/// mesh hung rigidly off a joint (the stag's antlers) weighted wholly to
-/// it. Each material becomes one flat cell of a palette texture.
-fn beast_mesh(
-    doc: &Gltf,
-    rig: &Rig,
-    bind: Mat4,
-    s: f32,
-    joint_bind: &[Mat4],
-) -> Result<(Vec<Vertex>, Vec<u16>, Vec<u8>)> {
-    let mut verts: Vec<Vertex> = Vec::new();
-    let mut indices = Vec::new();
-    let mut colours: Vec<[u8; 4]> = Vec::new();
-    let mut parent_of = BTreeMap::new();
-    for n in doc.nodes() {
-        for c in n.children() {
-            parent_of.insert(c.index(), n.index());
-        }
-    }
-    for node in doc.nodes() {
-        let Some(mesh) = node.mesh() else { continue };
-        // Skinned meshes are placed by their joints; a rigid one by the
-        // joint it hangs from.
-        let (to_world, rigid) = if node.skin().is_some() {
-            (bind, None)
-        } else {
-            let p = parent_of.get(&node.index()).ok_or("a loose mesh")?;
-            let j = rig
-                .nodes
-                .iter()
-                .position(|n| n == p)
-                .ok_or("a mesh under no joint")?;
-            let local = Mat4::from_cols_array_2d(&node.transform().matrix());
-            (
-                joint_bind[j] * Mat4::from_scale(Vec3::splat(s)) * local,
-                Some(j),
-            )
-        };
-        for prim in mesh.primitives() {
-            let reader = prim.reader(|b| blob(doc, b));
-            let pos: Vec<[f32; 3]> = reader.read_positions().ok_or("no positions")?.collect();
-            let nrm: Vec<[f32; 3]> = reader.read_normals().ok_or("no normals")?.collect();
-            let colour = prim.material().pbr_metallic_roughness().base_color_factor();
-            let rgba = [srgb(colour[0]), srgb(colour[1]), srgb(colour[2]), 0];
-            let cell = match colours.iter().position(|&c| c == rgba) {
-                Some(i) => i,
-                None => {
-                    colours.push(rgba);
-                    colours.len() - 1
-                }
-            };
-            let per_row = (PALETTE / CELL) as usize;
-            if cell >= per_row * per_row {
-                return Err("too many materials".into());
-            }
-            let uv = [
-                ((cell % per_row) as f32 + 0.5) / per_row as f32,
-                ((cell / per_row) as f32 + 0.5) / per_row as f32,
-            ];
-            let skin: Option<Skin> = match rigid {
-                Some(_) => None,
-                None => Some((
-                    reader
-                        .read_joints(0)
-                        .ok_or("no joints")?
-                        .into_u16()
-                        .collect(),
-                    reader
-                        .read_weights(0)
-                        .ok_or("no weights")?
-                        .into_f32()
-                        .collect(),
-                )),
-            };
-            let base = verts.len();
-            for i in 0..pos.len() {
-                let (joints, weights) = match (&skin, rigid) {
-                    (Some((jts, wts)), _) => {
-                        let mut joints = [0u8; 4];
-                        for (o, &k) in joints.iter_mut().zip(&jts[i]) {
-                            let j = *rig
-                                .from_skin
-                                .get(usize::from(k))
-                                .ok_or("joint out of range")?;
-                            *o = u8::try_from(j)?;
-                        }
-                        (joints, quantise_weights(wts[i])?)
-                    }
-                    (None, Some(j)) => ([u8::try_from(j)?, 0, 0, 0], [255, 0, 0, 0]),
-                    (None, None) => return Err("unreachable: rigid without a joint".into()),
-                };
-                verts.push(Vertex {
-                    pos: to_world.transform_point3(Vec3::from_array(pos[i])),
-                    normal: to_world
-                        .transform_vector3(Vec3::from_array(nrm[i]))
-                        .normalize_or(Vec3::Y),
-                    uv,
-                    joints,
-                    weights,
-                });
-            }
-            for i in reader.read_indices().ok_or("no indices")?.into_u32() {
-                let at = base + i as usize;
-                if at >= verts.len() {
-                    return Err("index out of range".into());
-                }
-                indices.push(u16::try_from(at)?);
-            }
-        }
-    }
-    let mut image = Rgba {
-        width: PALETTE,
-        height: PALETTE,
-        pixels: vec![0; (PALETTE * PALETTE * 4) as usize],
-    };
-    let per_row = PALETTE / CELL;
-    for (i, c) in colours.iter().enumerate() {
-        let (cx, cy) = (i as u32 % per_row * CELL, i as u32 / per_row * CELL);
-        for y in cy..cy + CELL {
-            for x in cx..cx + CELL {
-                let at = ((y * PALETTE + x) * 4) as usize;
-                image.pixels[at..at + 4].copy_from_slice(c);
-            }
-        }
-    }
-    Ok((verts, indices, image.png()?))
-}
-
-/// Each vertex's four joints and weights, as the file has them.
-type Skin = (Vec<[u16; 4]>, Vec<[f32; 4]>);
-
-/// Node `index`'s transform in the scene.
-fn global(doc: &Gltf, index: usize) -> Result<Mat4> {
-    let mut parent_of = BTreeMap::new();
-    for n in doc.nodes() {
-        for c in n.children() {
-            parent_of.insert(c.index(), n.index());
-        }
-    }
-    let mut m = Mat4::IDENTITY;
-    let mut at = Some(index);
-    while let Some(i) = at {
-        let node = doc.nodes().nth(i).ok_or("bad node index")?;
-        m = Mat4::from_cols_array_2d(&node.transform().matrix()) * m;
-        at = parent_of.get(&i).copied();
-    }
-    Ok(m)
 }

@@ -2,9 +2,10 @@
 //! camera behind you. Pure, so native examples render the same scene the
 //! browser does.
 
-use engine::figure::{Character, Figure, Outfit, Pose};
-use engine::{Environment, FollowCamera, Grade, Instance, Material, Shape};
-use game::{ActorState, Body, Look, Place, Site, ViewState};
+use engine::figure::{Character, Cut, Figure, Outfit, Paint, Pose};
+use engine::{Environment, FollowCamera, Grade, Instance, Material, OrbitCamera, Shape};
+use game::model::{Build, Style};
+use game::{ActorId, ActorState, Body, Kind, Look, Place, Site, ViewState, Where};
 use glam::Vec3;
 
 use crate::gait::Gaits;
@@ -42,7 +43,7 @@ pub const CLOTH: [[f32; 3]; game::model::CLOTH_COLORS as usize] = [
     [0.52, 0.3, 0.66],
     [0.95, 0.52, 0.62],
     [0.45, 0.48, 0.52],
-    [0.6, 0.45, 0.3],
+    [0.12, 0.5, 0.55],
 ];
 
 /// How tall walls stand indoors, and the park's fence.
@@ -65,9 +66,47 @@ pub fn figure_of(look: Look, feet: Vec3, yaw: f32, pose: Pose) -> Figure {
         outfit: Outfit::Bare,
         feet,
         yaw,
-        color: CLOTH[usize::from(look.top)],
+        paint: paint_of(look),
         pose,
-        scale: 1.0,
+        scale: PERSON_SCALE,
+    }
+}
+
+/// How much taller than the figures were baked (`engine::AVATAR_HEIGHT`)
+/// people stand: about 1.5 m, an 11 or 12 year old.
+pub const PERSON_SCALE: f32 = 1.55;
+
+/// White trainers, and dark shoes.
+const TRAINERS: [f32; 3] = [0.88, 0.88, 0.86];
+const SHOES: [f32; 3] = [0.16, 0.13, 0.12];
+
+/// How a look paints a figure: its palettes' colours, where its style's
+/// clothes end, and how thick its build is.
+pub fn paint_of(look: Look) -> Paint {
+    let (cut, shoes) = match look.style {
+        // A T-shirt and jeans.
+        Style::Casual => (Cut { sleeve: 0.5, leg: 2.0, waist: 0.3, collar: 0.0 }, TRAINERS),
+        // A vest and shorts.
+        Style::Sporty => (Cut { sleeve: -0.3, leg: 0.55, waist: 0.3, collar: 0.0 }, TRAINERS),
+        // A long hoodie and trousers.
+        Style::Street => (Cut { sleeve: 1.95, leg: 2.0, waist: -0.4, collar: 0.35 }, SHOES),
+        // A polo shirt and knee-length chinos.
+        Style::Preppy => (Cut { sleeve: 0.6, leg: 1.15, waist: 0.4, collar: 0.25 }, SHOES),
+    };
+    Paint {
+        skin: SKIN[usize::from(look.skin % game::model::SKIN_TONES)],
+        hair: HAIR[usize::from(look.hair % game::model::HAIR_COLORS)],
+        top: CLOTH[usize::from(look.top % game::model::CLOTH_COLORS)],
+        bottom: CLOTH[usize::from(look.bottom % game::model::CLOTH_COLORS)],
+        shoes,
+        cut,
+        hairdo: look.hairdo % game::model::HAIRDOS,
+        girth: match look.build {
+            Build::Slim => [0.88, 0.85],
+            Build::Average => [0.97, 0.94],
+            Build::Athletic => [1.05, 1.08],
+            Build::Heavy => [1.3, 1.15],
+        },
     }
 }
 
@@ -212,6 +251,25 @@ impl Frame {
             seconds,
         }
     }
+}
+
+/// A look standing alone in a bedroom, turned `yaw` from facing you, and
+/// the camera that sees it head to toe: the avatar maker's preview.
+pub fn portrait(look: Look, yaw: f32, gaits: &mut Gaits, now: f64, aspect: f32) -> (engine::View, Frame) {
+    let site = Where::bedroom(0).site();
+    let body = Body { pos: site.center, yaw, ..Body::default() };
+    let me = ActorState { id: ActorId(1), kind: Kind::Player, look, at: site.at, body };
+    let view = ViewState { you: me.id, me: Some(me), others: vec![], roster: &[] };
+    gaits.update(view.me.iter(), now);
+    let camera = OrbitCamera {
+        target: feet(body) + Vec3::Y * 0.52 * PERSON_SCALE,
+        yaw: std::f32::consts::PI,
+        pitch: 0.12,
+        distance: 1.25 * PERSON_SCALE,
+    }
+    .view(aspect);
+    let frame = paint(&view, gaits, camera.eye);
+    (camera, frame)
 }
 
 /// Your place and everyone in it, seen from `eye`.

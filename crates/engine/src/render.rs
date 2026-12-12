@@ -61,8 +61,9 @@ type GpuInstance = [f32; 20];
 type GpuWedge = [f32; 12];
 /// A veil's corner: its position, then linear colour with alpha.
 type GpuVeil = [f32; 7];
-/// `Skeleton` in the shader: the suit colour, then three rows per bone.
-const SKELETON_BYTES: u64 = (16 + JOINTS * 48) as u64;
+/// `Skeleton` in the shader: the paint's colours and the clothes' lines,
+/// then three rows per bone.
+const SKELETON_BYTES: u64 = (6 * 16 + JOINTS * 48) as u64;
 
 /// The view a frame lands in, and its size in pixels.
 #[derive(Copy, Clone, Debug)]
@@ -342,7 +343,7 @@ impl Renderer {
             entries: &[
                 wgpu::BindGroupLayoutEntry {
                     binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: true,
@@ -1207,7 +1208,14 @@ impl Renderer {
         let mut bytes = vec![0u8; stride * self.figures.len()];
         for (f, out) in self.figures.iter().zip(bytes.chunks_exact_mut(stride)) {
             let mut words: Vec<f32> = Vec::with_capacity(SKELETON_BYTES as usize / 4);
-            words.extend(linear4(f.color, 1.0));
+            let p = &f.paint;
+            let [sleeve, waist, hem, collar, shoe] = figure::lines(f);
+            words.extend(linear4(p.skin, f32::from(p.hairdo)));
+            words.extend(linear4(p.hair, 0.0));
+            words.extend(linear4(p.top, 0.0));
+            words.extend(linear4(p.bottom, 0.0));
+            words.extend(linear4(p.shoes, shoe));
+            words.extend([sleeve, waist, hem, collar]);
             for bone in figure::palette(f) {
                 for row in figure::rows(&bone) {
                     words.extend(row.to_array());

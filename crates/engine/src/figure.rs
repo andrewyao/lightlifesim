@@ -22,7 +22,8 @@
 //!     f32 x 12 inverse bind matrix rows; then its meshes (version 3: u8
 //!     meshes, each a u8 outfit and a mesh; earlier: one mesh); u32 length
 //!     and a PNG base colour
-//! a mesh: u32 vertices, each: f32 x 3 position, i8 x 4 normal (w unused),
+//! a mesh: u32 vertices, each: f32 x 3 position, i8 x 3 normal and a u8
+//!     `part` code,
 //!     u16 x 2 texture coordinate, u8 x 4 joint indices, u8 x 4 weights
 //!     summing to 255; u32 indices, each u16, three per triangle
 //! ```
@@ -33,9 +34,9 @@
 //! skeleton and over the same texture. An earlier version's one mesh is
 //! `Bare`.
 //!
-//! From version 2 the texture's alpha is how much of a texel takes the
-//! player's colour. Version 1 has no such mask: its dark grey suit is found
-//! by colour when the asset loads.
+//! The people's skin and hair are grey in their texture, and each vertex's
+//! `part` says how the shader paints it: see `part` and `Paint`. The
+//! animals' textures keep their own colours.
 //!
 //! Clip samples are evenly spaced over the loop, the last repeating the
 //! first. A character plays a clip by turning each joint as far from its
@@ -53,6 +54,24 @@ use crate::draw::FogCut;
 /// How many joints the people's skeleton has, the most any skeleton may
 /// have, and so how many bones each figure uploads.
 pub const JOINTS: usize = 65;
+
+/// What a person's vertex is part of, carried in its normal's fourth byte:
+/// it decides how the shader paints the vertex with the figure's `Paint`.
+pub mod part {
+    /// Its texture as it is: the eyes, and every animal.
+    pub const AS_IS: u8 = 0;
+    /// Skin, or the clothes painted over it, by height in the bind pose.
+    pub const BODY: u8 = 1;
+    /// Skin, or a sleeve, by reach from the body's middle in the bind pose.
+    pub const ARM: u8 = 2;
+    /// Hair-coloured, always.
+    pub const BROWS: u8 = 3;
+    /// `HAIR + k` is hairstyle k: hair-coloured, and only there when the
+    /// figure's `Paint::hairdo` is k.
+    pub const HAIR: u8 = 8;
+    /// How many hairstyles each person has.
+    pub const HAIRDOS: u8 = 3;
+}
 
 /// Which body a figure wears.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -148,13 +167,77 @@ pub struct Figure {
     pub feet: Vec3,
     /// The way it faces: 0 is +Z.
     pub yaw: f32,
-    /// The colour of what the figure wears, and its hair. Skin keeps its
-    /// own.
-    pub color: [f32; 3],
+    /// How a person is painted. Animals keep their own colours.
+    pub paint: Paint,
     pub pose: Pose,
     /// Its size, as a multiple of the size its body was made.
     pub scale: f32,
 }
+
+/// A person's colours, clothes, hair, and build. Colours are sRGB.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Paint {
+    pub skin: [f32; 3],
+    pub hair: [f32; 3],
+    pub top: [f32; 3],
+    pub bottom: [f32; 3],
+    pub shoes: [f32; 3],
+    pub cut: Cut,
+    /// Which of the body's `part::HAIRDOS` hairstyles it wears.
+    pub hairdo: u8,
+    /// How thick the torso, then the arms and legs, are next to the body as
+    /// it was made: 1 as made.
+    pub girth: [f32; 2],
+}
+
+impl Default for Paint {
+    fn default() -> Paint {
+        Paint {
+            skin: [0.85, 0.65, 0.5],
+            hair: [0.3, 0.2, 0.12],
+            top: [0.3, 0.45, 0.7],
+            bottom: [0.25, 0.27, 0.32],
+            shoes: [0.15, 0.15, 0.17],
+            cut: Cut::default(),
+            hairdo: 0,
+            girth: [1.0; 2],
+        }
+    }
+}
+
+/// Where a person's clothes end, painted over the body. Each is measured
+/// along joints of the bind pose, so it fits every body and build.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Cut {
+    /// How far down the arm the sleeves reach: 0 the shoulder joint, 1 the
+    /// elbow, 2 the wrist. Below 0, bare shoulders.
+    pub sleeve: f32,
+    /// How far down the leg the legs reach: 0 the hip, 1 the knee, 2 the
+    /// ankle.
+    pub leg: f32,
+    /// Where the top meets the bottoms: 0 the pelvis joint, 1 the chest.
+    /// Below 0, a long top reaching down over the hips.
+    pub waist: f32,
+    /// How far up the neck the top reaches: 0 the neck's base, 1 the head.
+    pub collar: f32,
+}
+
+impl Default for Cut {
+    /// A T-shirt and long trousers.
+    fn default() -> Cut {
+        Cut {
+            sleeve: 0.5,
+            leg: 2.0,
+            waist: 0.3,
+            collar: 0.0,
+        }
+    }
+}
+
+/// Where `Cut` and the shoes fall on a body, in its bind pose: the sleeves'
+/// reach from its middle, then the heights of the waist, the legs' hem, the
+/// collar, and the top of the shoes.
+pub(crate) type Lines = [f32; 5];
 
 /// No part of any figure the size its body was made, in any pose, lies
 /// farther than this from its feet.
@@ -619,6 +702,10 @@ pub(crate) struct Body {
     /// How far lying flat at rest would sink below its feet: a fallen
     /// figure rises by this much, so its back rests on the ground.
     lie: f32,
+    /// Per joint, which `Paint::girth` thickens it (0 the torso, 1 the
+    /// limbs) and the way its bone runs in its own frame; none for the
+    /// rest, and for every animal.
+    girth: Vec<Option<(usize, Vec3)>>,
 }
 
 impl Body {
@@ -753,6 +840,11 @@ pub(crate) fn drop_pack(characters: &[Character]) {
 /// a body not loaded has none to move.
 pub(crate) fn palette(figure: &Figure) -> [Affine3A; JOINTS] {
     family(figure.character).map_or([Affine3A::IDENTITY; JOINTS], |f| f.palette(figure))
+}
+
+/// Where `figure`'s clothes end on its body (see `Lines`).
+pub(crate) fn lines(figure: &Figure) -> Lines {
+    family(figure.character).map_or([0.0; 5], |f| f.lines(figure))
 }
 
 /// Why `assets/figures.bin`, or a pack, could not be read.
@@ -1012,6 +1104,30 @@ impl Figures {
             swim,
             bodies,
         };
+        if let Some(rig) = f.rig {
+            let mut group = vec![None; joints];
+            let mut j = rig.chest;
+            group[j] = Some(0);
+            while let Some(p) = f.parents[j] {
+                group[p] = Some(0);
+                if p == rig.pelvis {
+                    break;
+                }
+                j = p;
+            }
+            for limb in [rig.left, rig.right, rig.legs[0], rig.legs[1]] {
+                group[limb.upper] = Some(1);
+                group[limb.lower] = Some(1);
+            }
+            for body in &mut f.bodies {
+                body.girth = (0..joints)
+                    .map(|j| {
+                        let child = (0..joints).find(|&k| f.parents[k] == Some(j))?;
+                        Some((group[j]?, body.retarget[child].1.normalize_or(Vec3::Y)))
+                    })
+                    .collect();
+            }
+        }
         for &c in characters {
             let lift = f.lowest_in_the_air(c);
             f.bodies[c.slot()].lift = lift;
@@ -1071,6 +1187,7 @@ impl Figures {
             stride,
             lift: 0.0,
             lie: 0.0,
+            girth: Vec::new(),
         })
     }
 
@@ -1124,7 +1241,7 @@ impl Figures {
                     outfit,
                     feet: Vec3::ZERO,
                     yaw: 0.0,
-                    color: [0.0; 3],
+                    paint: Paint::default(),
                     pose,
                     scale: 1.0,
                 })
@@ -1475,10 +1592,42 @@ impl Figures {
     pub(crate) fn palette(&self, figure: &Figure) -> [Affine3A; JOINTS] {
         let body = self.body(figure.character);
         let mut out = self.world(figure);
-        for (o, ibm) in out.iter_mut().zip(&body.inverse_bind) {
+        for (j, (o, ibm)) in out.iter_mut().zip(&body.inverse_bind).enumerate() {
+            if let Some(&Some((group, along))) = body.girth.get(j) {
+                // Thicker across the bone, as long along it.
+                let k = figure.paint.girth[group].clamp(0.5, 2.0);
+                let across = Mat3::IDENTITY - Mat3::from_cols(along * along.x, along * along.y, along * along.z);
+                *o *= Affine3A::from_mat3(Mat3::IDENTITY + across * (k - 1.0));
+            }
             *o *= *ibm;
         }
         out
+    }
+
+    /// Where `figure`'s clothes end on its body (see `Lines`).
+    pub(crate) fn lines(&self, figure: &Figure) -> Lines {
+        let (Some(rig), body) = (self.rig, self.body(figure.character)) else {
+            return [0.0; 5];
+        };
+        let at = |j: usize| body.inverse_bind[j].inverse().translation;
+        let along = |[a, b, c]: [f32; 3], t: f32| {
+            if t < 1.0 {
+                a + (b - a) * t
+            } else {
+                b + (c - b) * (t - 1.0)
+            }
+        };
+        let cut = figure.paint.cut;
+        let arm = rig.left;
+        let leg = rig.legs[0];
+        let ankle = at(leg.hand).y;
+        [
+            along([arm.upper, arm.lower, arm.hand].map(|j| at(j).x.abs()), cut.sleeve.clamp(-1.0, 2.0)),
+            along([at(rig.pelvis).y, at(rig.chest).y, at(rig.chest).y], cut.waist.clamp(-0.6, 1.0)),
+            along([leg.upper, leg.lower, leg.hand].map(|j| at(j).y), cut.leg.clamp(0.0, 2.0)),
+            along([at(rig.neck).y, at(rig.head).y, at(rig.head).y], cut.collar.clamp(0.0, 1.0)),
+            ankle + (at(leg.lower).y - ankle) * 0.1,
+        ]
     }
 }
 
@@ -1553,7 +1702,6 @@ mod tests {
     use super::*;
     use crate::draw::{AVATAR_HEIGHT, facing};
 
-    const BLUE: [f32; 3] = [0.2, 0.35, 0.95];
 
     fn figure(character: Character, feet: Vec3, yaw: f32, pose: Pose) -> Figure {
         Figure {
@@ -1561,7 +1709,7 @@ mod tests {
             outfit: Outfit::Bare,
             feet,
             yaw,
-            color: BLUE,
+            paint: Paint::default(),
             pose,
             scale: 1.0,
         }
@@ -1705,11 +1853,14 @@ mod tests {
                         .sum::<u32>()
                         == 255)
                 );
-                let bind: Vec<Vec3> = mesh
+                // The body without its hairstyles, which rise above it.
+                let (hair, bind): (Vec<&SkinVertex>, Vec<&SkinVertex>) = mesh
                     .vertices
                     .iter()
-                    .map(|v| Vec3::from_array(v.pos))
-                    .collect();
+                    .partition(|v| v.normal[3] as u8 >= part::HAIR);
+                let bind: Vec<Vec3> = bind.iter().map(|v| Vec3::from_array(v.pos)).collect();
+                let hair: Vec<Vec3> = hair.iter().map(|v| Vec3::from_array(v.pos)).collect();
+                assert!(hair.is_empty() || high(&hair) < AVATAR_HEIGHT + 0.1, "{c:?} hair {}", high(&hair));
                 assert!(low(&bind).abs() < 0.01, "{c:?} {outfit:?} {}", low(&bind));
                 let top = high(&bind);
                 if outfit == Outfit::Bare {

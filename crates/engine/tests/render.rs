@@ -172,8 +172,8 @@ fn a_brick_wall_varies_across_its_face_where_a_plain_one_does_not() {
 }
 
 #[test]
-fn a_figure_wears_its_colour_keeps_its_skin_and_shades_the_ground_behind_it() {
-    use engine::figure::{Character, Figure, Outfit, Pose};
+fn a_figure_wears_its_paint_shows_skin_below_its_shorts_and_shades_the_ground_behind_it() {
+    use engine::figure::{Character, Cut, Figure, Outfit, Paint, Pose};
     let mut off = Offscreen::new(SIZE).unwrap();
     let mut cam = OrbitCamera::new(Vec3::new(0.0, 0.5, 0.0));
     cam.yaw = PI;
@@ -185,7 +185,12 @@ fn a_figure_wears_its_colour_keeps_its_skin_and_shades_the_ground_behind_it() {
         outfit: Outfit::Bare,
         feet: Vec3::ZERO,
         yaw: 0.0,
-        color: BLUE,
+        paint: Paint {
+            top: BLUE,
+            bottom: [0.9, 0.1, 0.1],
+            cut: Cut { leg: 0.5, ..Cut::default() },
+            ..Paint::default()
+        },
         pose: Pose::default(),
         scale: 1.0,
     };
@@ -205,14 +210,22 @@ fn a_figure_wears_its_colour_keeps_its_skin_and_shades_the_ground_behind_it() {
     };
     let with = draw(&mut off, &[figure]);
     let without = draw(&mut off, &[]);
-    let [r, g, b] = pixel(&with, &view, Vec3::new(0.0, 0.5, 0.0));
+    let [r, g, b] = pixel(&with, &view, Vec3::new(0.0, 0.66, 0.05));
+    assert!(b > r + 30 && b > g + 20, "a blue top: {:?}", [r, g, b]);
+    let [r, g, b] = pixel(&with, &view, Vec3::new(0.0, 0.48, 0.05));
+    assert!(r > g + 40 && r > b + 40, "red shorts: {:?}", [r, g, b]);
+    // The idle stance spreads the legs, so look along the shins' height
+    // wherever the figure changes the frame (its shadow too) for lit skin.
+    let shins: Vec<[u8; 3]> = (-20..20)
+        .map(|i| Vec3::new(i as f32 * 0.01, 0.2, 0.0))
+        .map(|p| (pixel(&with, &view, p), pixel(&without, &view, p)))
+        .filter(|(w, o)| w.iter().zip(o).map(|(&a, &b)| a.abs_diff(b) as u32).sum::<u32>() > 40)
+        .map(|(w, _)| w)
+        .collect();
     assert!(
-        b > 100 && b > r + 40 && b > g + 30,
-        "blue shorts: {:?}",
-        [r, g, b]
+        shins.iter().any(|&[r, g, b]| r > 150 && u32::from(g) * 4 > u32::from(r) * 3 && u32::from(b) * 2 > u32::from(r)),
+        "bare shins: {shins:?}"
     );
-    let [r, g, b] = pixel(&with, &view, Vec3::new(0.0, 0.72, 0.0));
-    assert!(r > b + 30 && r > g, "a bare chest: {:?}", [r, g, b]);
     // The default sun is (0.45, 1, 0.3): the body's shadow falls toward -x, -z.
     let shaded = Vec3::new(-0.27, 0.0, -0.18);
     let sum = |c: [u8; 3]| c.iter().map(|&v| u32::from(v)).sum::<u32>();
@@ -258,7 +271,7 @@ fn what_lies_wholly_past_the_fog_is_left_out_and_what_reaches_in_is_drawn() {
 
 #[test]
 fn figures_wholly_past_the_fog_are_left_out() {
-    use engine::figure::{Character, FIGURE_REACH, Figure, Outfit, Pose};
+    use engine::figure::{Character, FIGURE_REACH, Figure, Outfit, Paint, Pose};
     let mut off = Offscreen::new(SIZE).unwrap();
     let eye = Vec3::new(0.0, 2.0, 0.0);
     let view = View::look(eye, Vec3::new(0.0, 22.0, 100.0), off.aspect());
@@ -274,7 +287,7 @@ fn figures_wholly_past_the_fog_are_left_out() {
                     outfit: Outfit::Bare,
                     feet: eye + up.normalize() * far,
                     yaw: 0.0,
-                    color: BLUE,
+                    paint: Paint { top: BLUE, ..Paint::default() },
                     pose: Pose::default(),
                     scale: 1.0,
                 }
@@ -731,7 +744,7 @@ fn a_ridge_is_lit_on_the_side_toward_the_sun_and_shadows_the_land_behind_it() {
 
 #[test]
 fn a_packed_body_is_drawn_once_loaded_and_freed_when_dropped() {
-    use engine::figure::{self, Character, Figure, Outfit, Pose};
+    use engine::figure::{self, Character, Figure, Outfit, Paint, Pose};
     let mut off = Offscreen::new(SIZE).unwrap();
     let mut cam = OrbitCamera::new(Vec3::new(0.0, 0.4, 0.0));
     cam.yaw = PI;
@@ -743,7 +756,7 @@ fn a_packed_body_is_drawn_once_loaded_and_freed_when_dropped() {
         outfit: Outfit::Bare,
         feet: Vec3::ZERO,
         yaw: 0.0,
-        color: BLUE,
+        paint: Paint { top: BLUE, ..Paint::default() },
         pose: Pose::default(),
         scale,
     };

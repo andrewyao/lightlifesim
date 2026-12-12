@@ -38,13 +38,35 @@ struct Globals {
 // In a caster pass, in place of the maps: the cascade being drawn.
 @group(1) @binding(2) var<uniform> caster: mat4x4<f32>;
 
-// One figure: its suit's linear colour, then each bone's transform from
-// the bind pose to the world, as the rows of an affine matrix. 65 is
-// `figure::JOINTS`.
+// One figure: its paint's linear colours (the hairstyle in `skin.w`, the
+// top of the shoes in `shoes.w`), where its clothes end (`figure::Lines`:
+// the sleeves' reach, then the heights of the waist, the legs' hem, and the
+// collar), then each bone's transform from the bind pose to the world, as
+// the rows of an affine matrix. 65 is `figure::JOINTS`.
 struct Skeleton {
-    suit: vec4<f32>,
+    skin: vec4<f32>,
+    hair: vec4<f32>,
+    top: vec4<f32>,
+    bottom: vec4<f32>,
+    shoes: vec4<f32>,
+    lines: vec4<f32>,
     bones: array<mat3x4<f32>, 65>,
 };
+
+// `figure::part`: what a vertex of a person is part of, in its normal's w.
+const PART_AS_IS: u32 = 0u;
+const PART_BODY: u32 = 1u;
+const PART_ARM: u32 = 2u;
+const PART_HAIR: u32 = 8u;
+
+fn part_of(normal: vec4<f32>) -> u32 {
+    return u32(round(max(normal.w, 0.0) * 127.0));
+}
+
+// Whether a vertex is a hairstyle the figure doesn't wear.
+fn hidden(part: u32) -> bool {
+    return part >= PART_HAIR && part - PART_HAIR != u32(skeleton.skin.w);
+}
 
 @group(2) @binding(0) var<uniform> skeleton: Skeleton;
 @group(2) @binding(1) var albedo: texture_2d<f32>;
@@ -81,6 +103,9 @@ struct Lit {
     @location(9) @interpolate(flat) layer: u32,
     // How thickly fallen leaves lie on land; unused elsewhere.
     @location(10) litter: f32,
+    // A person's vertex where its bind pose puts it, for where its clothes
+    // end; unused elsewhere. A person's part is in `layer`.
+    @location(11) bind: vec3<f32>,
 };
 
 @vertex
@@ -154,9 +179,15 @@ fn vs_figure(
     let world = vec4<f32>(pos, 1.0) * m;
     var out: Lit;
     out.clip = g.view_proj * vec4<f32>(world, 1.0);
+    let part = part_of(normal);
+    if hidden(part) {
+        // Outside the clip volume, every corner alike: no triangle at all.
+        out.clip = vec4<f32>(0.0, 0.0, -2.0, 1.0);
+    }
     out.world = world;
-    out.color = skeleton.suit.rgb;
     out.uv = uv;
+    out.layer = part;
+    out.bind = pos;
     // Plain, so no pattern needs a frame of its own: the world will do.
     out.local = world;
     out.local_n = vec4<f32>(normal.xyz, 0.0) * m;
@@ -175,6 +206,9 @@ fn vs_figure_shadow(
     @location(3) joints: vec4<u32>,
     @location(4) weights: vec4<f32>,
 ) -> @builtin(position) vec4<f32> {
+    if hidden(part_of(normal)) {
+        return vec4<f32>(0.0, 0.0, -2.0, 1.0);
+    }
     let world = vec4<f32>(pos, 1.0) * bone(joints, weights);
     return caster * vec4<f32>(world, 1.0);
 }
@@ -851,14 +885,45 @@ fn fs_lit(in: Lit) -> @location(0) vec4<f32> {
 // every dyed region to it (`DYE_LUMA` in `examples/bake_figures.rs`).
 const DYE_LUMA: f32 = 0.05;
 
-// The figure's texture, dyed the player's colour as far as its alpha says:
-// clothes and hair. Skin keeps its own.
+// How much of the texture's shading a garment keeps: enough for folds,
+// not so much that the muscles beneath show through.
+const CLOTH_SHADING: f32 = 0.15;
+
+// A figure's texture painted as its part says: skin and hair are grey in
+// the texture, tinted; clothes are painted over the body up to their lines.
 @fragment
 fn fs_figure(in: Lit) -> @location(0) vec4<f32> {
     let texel = textureSample(albedo, albedo_sampler, in.uv);
     let luma = dot(texel.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
-    let dyed = in.color * clamp(luma / DYE_LUMA, 0.0, 1.5);
-    return shade(in, mix(texel.rgb, dyed, texel.a), contact(in.world.y + 0.3), 1.0, false);
+    let shading = clamp(luma / DYE_LUMA, 0.0, 1.5);
+    let cloth = mix(1.0, shading, CLOTH_SHADING);
+    let skin = skeleton.skin.rgb * clamp(texel.rgb / DYE_LUMA, vec3<f32>(0.0), vec3<f32>(1.5));
+    let lines = skeleton.lines;
+    let y = in.bind.y;
+    var color = texel.rgb;
+    switch in.layer {
+        case PART_AS_IS: {}
+        case PART_BODY: {
+            if y > lines.w {
+                color = skin;
+            } else if y > lines.y {
+                color = skeleton.top.rgb * cloth;
+            } else if y > lines.z {
+                color = skeleton.bottom.rgb * cloth;
+            } else if y > skeleton.shoes.w {
+                color = skin;
+            } else {
+                color = skeleton.shoes.rgb * cloth;
+            }
+        }
+        case PART_ARM: {
+            color = select(skin, skeleton.top.rgb * cloth, abs(in.bind.x) < lines.x);
+        }
+        default: {
+            color = skeleton.hair.rgb * shading;
+        }
+    }
+    return shade(in, color, contact(in.world.y + 0.3), 1.0, false);
 }
 
 // A grass blade's colour over the land's at its root and at its tip.
