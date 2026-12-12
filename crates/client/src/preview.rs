@@ -47,8 +47,12 @@ pub fn Preview(look: RwSignal<Look>) -> impl IntoView {
         el.set_height((f64::from(el.client_height()) * dpr).round().max(1.0) as u32);
         let (s, a) = (s.clone(), a.clone());
         spawn_local(async move {
-            let Ok(installed) = crate::assets::ready().await else { return };
-            let Ok(gpu) = engine::Gpu::from_canvas(el, installed).await else { return };
+            let Ok(installed) = crate::assets::ready().await else {
+                return;
+            };
+            let Ok(gpu) = engine::Gpu::from_canvas(el, installed).await else {
+                return;
+            };
             s.borrow_mut().gpu = Some(gpu);
             draw_loop(s, a, look);
         });

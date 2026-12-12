@@ -51,13 +51,20 @@ fn main() -> Result<()> {
     for spec in inputs {
         let spec = spec.to_str().ok_or("a model argument that is not UTF-8")?;
         if let Some(name) = spec.strip_prefix('@') {
-            let model = grow::make(name, &mut layers).ok_or_else(|| format!("no generated model {name}"))??;
+            let model = grow::make(name, &mut layers)
+                .ok_or_else(|| format!("no generated model {name}"))??;
             report(name, &model);
             models.push((name.to_owned(), model));
             continue;
         }
         let (spec, budget) = match spec.split_once('~') {
-            Some((spec, n)) => (spec, Some(n.parse::<usize>().map_err(|_| format!("{spec}: a budget that is not a number"))?)),
+            Some((spec, n)) => (
+                spec,
+                Some(
+                    n.parse::<usize>()
+                        .map_err(|_| format!("{spec}: a budget that is not a number"))?,
+                ),
+            ),
             None => (spec, None),
         };
         let (path, rest) = spec.split_once('=').unwrap_or((spec, ""));
@@ -72,7 +79,8 @@ fn main() -> Result<()> {
             name.to_owned()
         };
         let doc = Gltf::open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let mut model = read_model(&doc, &mut layers, without).map_err(|e| format!("{name}: {e}"))?;
+        let mut model =
+            read_model(&doc, &mut layers, without).map_err(|e| format!("{name}: {e}"))?;
         if let Some(budget) = budget {
             model = simplified(&model, budget);
         }
@@ -289,7 +297,10 @@ fn simplified(model: &Model, budget: usize) -> Model {
     let mut layers: Vec<u8> = model.vertices.iter().map(|v| v.layer).collect();
     layers.sort_unstable();
     layers.dedup();
-    let mut out = Model { vertices: Vec::new(), indices: Vec::new() };
+    let mut out = Model {
+        vertices: Vec::new(),
+        indices: Vec::new(),
+    };
     for layer in layers {
         let part: Vec<u16> = model
             .indices
@@ -314,16 +325,29 @@ fn simplified_part(model: &Model, indices: &[u16], budget: usize) -> Model {
     // one, so the simplifier sees a surface rather than loose triangles.
     let mut copies: BTreeMap<[u32; 3], Vec<u16>> = BTreeMap::new();
     for (i, p) in positions.iter().enumerate() {
-        copies.entry(p.map(f32::to_bits)).or_default().push(i as u16);
+        copies
+            .entry(p.map(f32::to_bits))
+            .or_default()
+            .push(i as u16);
     }
     let weld = |i: u16| u32::from(copies[&positions[usize::from(i)].map(f32::to_bits)][0]);
     let indices: Vec<u32> = indices.iter().map(|&i| weld(i)).collect();
-    let kept = meshopt::simplify_decoder(&indices, &positions, budget * 3, 1.0, meshopt::SimplifyOptions::None, None);
+    let kept = meshopt::simplify_decoder(
+        &indices,
+        &positions,
+        budget * 3,
+        1.0,
+        meshopt::SimplifyOptions::None,
+        None,
+    );
 
     // Each corner splits again into the copy that faces most nearly as its
     // new triangle does, so facets stay crisp and keep their texture.
     let mut remap: BTreeMap<u16, u16> = BTreeMap::new();
-    let mut out = Model { vertices: Vec::new(), indices: Vec::with_capacity(kept.len()) };
+    let mut out = Model {
+        vertices: Vec::new(),
+        indices: Vec::with_capacity(kept.len()),
+    };
     for tri in kept.chunks_exact(3) {
         let [a, b, c] = [0, 1, 2].map(|k| Vec3::from(positions[tri[k] as usize]));
         let face = (b - a).cross(c - a).normalize_or(Vec3::Y);

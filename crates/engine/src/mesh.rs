@@ -39,14 +39,17 @@ const RINGS: usize = 16;
 pub fn build(shape: Shape) -> MeshData {
     match shape {
         Shape::Box => cube(),
-        Shape::Cylinder => lathe(SIDES, &[
-            [0.0, 0.5, 0.0, 1.0],
-            [0.5, 0.5, 0.0, 1.0],
-            [0.5, 0.5, 1.0, 0.0],
-            [0.5, -0.5, 1.0, 0.0],
-            [0.5, -0.5, 0.0, -1.0],
-            [0.0, -0.5, 0.0, -1.0],
-        ]),
+        Shape::Cylinder => lathe(
+            SIDES,
+            &[
+                [0.0, 0.5, 0.0, 1.0],
+                [0.5, 0.5, 0.0, 1.0],
+                [0.5, 0.5, 1.0, 0.0],
+                [0.5, -0.5, 1.0, 0.0],
+                [0.5, -0.5, 0.0, -1.0],
+                [0.0, -0.5, 0.0, -1.0],
+            ],
+        ),
         Shape::Sphere => lathe(SEGMENTS, &arc(0.0, PI, RINGS, 0.0)),
         Shape::Capsule => {
             let mut profile = arc(0.0, FRAC_PI_2, RINGS / 2, 0.5);
@@ -56,12 +59,15 @@ pub fn build(shape: Shape) -> MeshData {
         Shape::Cone => {
             // The slant's outward normal: (height, radius) normalised.
             let (nr, ny) = (1.0 / 1.25f32.sqrt(), 0.5 / 1.25f32.sqrt());
-            lathe(SIDES, &[
-                [0.0, 0.5, nr, ny],
-                [0.5, -0.5, nr, ny],
-                [0.5, -0.5, 0.0, -1.0],
-                [0.0, -0.5, 0.0, -1.0],
-            ])
+            lathe(
+                SIDES,
+                &[
+                    [0.0, 0.5, nr, ny],
+                    [0.5, -0.5, nr, ny],
+                    [0.5, -0.5, 0.0, -1.0],
+                    [0.0, -0.5, 0.0, -1.0],
+                ],
+            )
         }
         Shape::Torus => ring(TORUS_RING, TORUS_TUBE),
         Shape::Ring => ring(RING_RING, RING_TUBE),
@@ -311,7 +317,12 @@ pub fn terrain(t: &Terrain) -> MeshData {
     let mut indices = Vec::with_capacity((t.side - 1) * (t.side - 1) * 12);
     for z in 0..n - 1 {
         for x in 0..n - 1 {
-            let (a, b, c, d) = (t.at(x, z), t.at(x + 1, z), t.at(x + 1, z + 1), t.at(x, z + 1));
+            let (a, b, c, d) = (
+                t.at(x, z),
+                t.at(x + 1, z),
+                t.at(x + 1, z + 1),
+                t.at(x, z + 1),
+            );
             let mid = Vec3::new(
                 o.x + (x as f32 + 0.5) * s,
                 (a + b + c + d) / 4.0,
@@ -320,7 +331,12 @@ pub fn terrain(t: &Terrain) -> MeshData {
             let slope = up((b - a + c - d) / (2.0 * s), (d - a + c - b) / (2.0 * s));
             let m = vertices.len() as u16;
             vertices.push(vertex(mid, slope));
-            let [a, b, c, d] = [corner(x, z), corner(x + 1, z), corner(x + 1, z + 1), corner(x, z + 1)];
+            let [a, b, c, d] = [
+                corner(x, z),
+                corner(x + 1, z),
+                corner(x + 1, z + 1),
+                corner(x, z + 1),
+            ];
             indices.extend_from_slice(&[a, m, b, b, m, c, c, m, d, d, m, a]);
         }
     }
@@ -369,7 +385,10 @@ mod tests {
         assert_eq!(road_distance(&t, Vec2::new(3.0, -5.0)), [-2.5, 2.5]);
         let past_the_end = road_distance(&t, Vec2::new(13.0, 4.0));
         assert!((past_the_end[1] - 2.5).abs() < 1e-6, "{past_the_end:?}");
-        let bare = Terrain { roads: Vec::new(), ..t };
+        let bare = Terrain {
+            roads: Vec::new(),
+            ..t
+        };
         assert!(road_distance(&bare, Vec2::ZERO)[1] >= FAR);
     }
 

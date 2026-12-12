@@ -115,7 +115,10 @@ const BIRCH: Shape = Shape {
             rings: 3,
         },
     ],
-    leaves: Leaves::Clusters { size: 1.25, per_bough: 3 },
+    leaves: Leaves::Clusters {
+        size: 1.25,
+        per_bough: 3,
+    },
 };
 
 const BROADLEAF: Shape = Shape {
@@ -144,7 +147,10 @@ const BROADLEAF: Shape = Shape {
             rings: 3,
         },
     ],
-    leaves: Leaves::Clusters { size: 1.9, per_bough: 3 },
+    leaves: Leaves::Clusters {
+        size: 1.9,
+        per_bough: 3,
+    },
 };
 
 const SPRUCE: Shape = Shape {
@@ -175,7 +181,9 @@ impl TreeLayers {
     fn of(species: Species, layers: &mut Layers) -> Result<TreeLayers> {
         let bark = match species {
             Species::Birch => layers.painted("birch bark", paint::birch_bark)?,
-            Species::Broadleaf | Species::Spruce => layers.painted("furrowed bark", paint::furrowed_bark)?,
+            Species::Broadleaf | Species::Spruce => {
+                layers.painted("furrowed bark", paint::furrowed_bark)?
+            }
         };
         let leaves = match species.shape().leaves {
             Leaves::Clusters { .. } => layers.painted("leaf cluster", paint::leaf_cluster)?,
@@ -199,7 +207,11 @@ impl Bough {
         let i = (f.floor() as usize).min(self.rings.len() - 2);
         let k = f - i as f32;
         let (a, b) = (self.rings[i], self.rings[i + 1]);
-        (a.0.lerp(b.0, k), a.1 + (b.1 - a.1) * k, (b.0 - a.0).normalize_or(Vec3::Y))
+        (
+            a.0.lerp(b.0, k),
+            a.1 + (b.1 - a.1) * k,
+            (b.0 - a.0).normalize_or(Vec3::Y),
+        )
     }
 }
 
@@ -215,7 +227,12 @@ struct Sprout {
 /// radius, turning toward the ground by `droop` a metre and wandering by
 /// `wander`.
 fn grow(rng: &mut Rng, from: Sprout, rings: usize, droop: f32, wander: f32) -> Vec<(Vec3, f32)> {
-    let Sprout { base, dir, length, radius } = from;
+    let Sprout {
+        base,
+        dir,
+        length,
+        radius,
+    } = from;
     let step = length / (rings - 1) as f32;
     let mut dir = dir.normalize();
     let mut at = base;
@@ -223,7 +240,11 @@ fn grow(rng: &mut Rng, from: Sprout, rings: usize, droop: f32, wander: f32) -> V
         .map(|i| {
             let t = i as f32 / (rings - 1) as f32;
             let ring = (at, radius * (1.0 - 0.8 * t));
-            let jitter = Vec3::new(rng.range(-1.0, 1.0), rng.range(-1.0, 1.0), rng.range(-1.0, 1.0));
+            let jitter = Vec3::new(
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+            );
             dir = (dir + (jitter * wander - Vec3::Y * droop) * step).normalize_or(dir);
             at += dir * step;
             ring
@@ -235,7 +256,12 @@ fn grow(rng: &mut Rng, from: Sprout, rings: usize, droop: f32, wander: f32) -> V
 /// same wood grown from the same seed, but only the trunk and the first
 /// boughs drawn, every other ring, and one bigger cluster of leaves where
 /// three would be.
-pub(crate) fn tree(species: Species, variant: u64, far: bool, layers: &mut Layers) -> Result<Model> {
+pub(crate) fn tree(
+    species: Species,
+    variant: u64,
+    far: bool,
+    layers: &mut Layers,
+) -> Result<Model> {
     let shape = species.shape();
     let tl = TreeLayers::of(species, layers)?;
     let mut rng = Rng(0x7e3e ^ (variant << 16) ^ ((species as u64) << 32));
@@ -266,7 +292,8 @@ pub(crate) fn tree(species: Species, variant: u64, far: bool, layers: &mut Layer
     for (o, order) in shape.orders.iter().enumerate() {
         let mut next = Vec::new();
         for &p in &parents {
-            let n = order.count[0] + (rng.unit() * (order.count[1] - order.count[0] + 1) as f32) as u32;
+            let n =
+                order.count[0] + (rng.unit() * (order.count[1] - order.count[0] + 1) as f32) as u32;
             let mut turn = rng.range(0.0, std::f32::consts::TAU);
             for k in 0..n {
                 let s = (k as f32 + rng.range(0.2, 0.8)) / n as f32;
@@ -277,7 +304,9 @@ pub(crate) fn tree(species: Species, variant: u64, far: bool, layers: &mut Layer
                 let side = Quat::from_axis_angle(ahead, turn) * ahead.any_orthonormal_vector();
                 let angle = order.angle + rng.range(-0.15, 0.15);
                 let dir = ahead * angle.cos() + side * angle.sin();
-                let length = parent.length * (order.length[0] + (order.length[1] - order.length[0]) * s) * rng.range(0.85, 1.15);
+                let length = parent.length
+                    * (order.length[0] + (order.length[1] - order.length[0]) * s)
+                    * rng.range(0.85, 1.15);
                 let sprout = Sprout {
                     base: at,
                     dir,
@@ -286,7 +315,11 @@ pub(crate) fn tree(species: Species, variant: u64, far: bool, layers: &mut Layer
                 };
                 let rings = grow(&mut rng, sprout, order.rings, order.droop, 0.15);
                 next.push(boughs.len());
-                boughs.push(Bough { rings, length, order: o + 1 });
+                boughs.push(Bough {
+                    rings,
+                    length,
+                    order: o + 1,
+                });
             }
         }
         parents = next;
@@ -297,13 +330,22 @@ pub(crate) fn tree(species: Species, variant: u64, far: bool, layers: &mut Layer
         indices: Vec::new(),
     };
     for b in &boughs {
-        let sides = if b.order == 0 { shape.trunk_sides } else { shape.orders[b.order - 1].sides };
+        let sides = if b.order == 0 {
+            shape.trunk_sides
+        } else {
+            shape.orders[b.order - 1].sides
+        };
         if !far {
             tube(&mut out, &b.rings, sides, tl.bark)?;
         } else if b.order == 0 || b.order < shape.orders.len() {
             let last = b.rings.len() - 1;
-            let rings: Vec<(Vec3, f32)> =
-                b.rings.iter().enumerate().filter(|&(i, _)| i % 2 == 0 || i == last).map(|(_, r)| *r).collect();
+            let rings: Vec<(Vec3, f32)> = b
+                .rings
+                .iter()
+                .enumerate()
+                .filter(|&(i, _)| i % 2 == 0 || i == last)
+                .map(|(_, r)| *r)
+                .collect();
             tube(&mut out, &rings, sides.saturating_sub(2).max(3), tl.bark)?;
         }
     }
@@ -366,7 +408,9 @@ impl Crown {
         match *self {
             Crown::Ball(c) => (p - c).normalize_or(Vec3::Y),
             // Out from the trunk and a little up, as a cone's side faces.
-            Crown::Axis => (Vec3::new(p.x, 0.0, p.z).normalize_or(Vec3::X) + Vec3::Y * 0.45).normalize(),
+            Crown::Axis => {
+                (Vec3::new(p.x, 0.0, p.z).normalize_or(Vec3::X) + Vec3::Y * 0.45).normalize()
+            }
         }
     }
 }
@@ -377,8 +421,16 @@ const CARD_NORMAL: f32 = 0.25;
 
 /// One card of leaves: corners in order round it, their texture
 /// coordinates, and the crown they belong to.
-fn card(out: &mut Model, corners: [Vec3; 4], uvs: [[f32; 2]; 4], crown: &Crown, layer: u8) -> Result<()> {
-    let face = (corners[1] - corners[0]).cross(corners[3] - corners[0]).normalize_or(Vec3::Y);
+fn card(
+    out: &mut Model,
+    corners: [Vec3; 4],
+    uvs: [[f32; 2]; 4],
+    crown: &Crown,
+    layer: u8,
+) -> Result<()> {
+    let face = (corners[1] - corners[0])
+        .cross(corners[3] - corners[0])
+        .normalize_or(Vec3::Y);
     let base = u16::try_from(out.vertices.len())?;
     for (p, uv) in corners.into_iter().zip(uvs) {
         let round = crown.out(p);
@@ -403,7 +455,14 @@ const WHOLE: [[f32; 2]; 4] = [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]];
 
 /// A cluster of leaves at `at`, `size` across: three cards through one
 /// another at right angles, turned at random.
-fn cluster(out: &mut Model, rng: &mut Rng, at: Vec3, size: f32, crown: &Crown, layer: u8) -> Result<()> {
+fn cluster(
+    out: &mut Model,
+    rng: &mut Rng,
+    at: Vec3,
+    size: f32,
+    crown: &Crown,
+    layer: u8,
+) -> Result<()> {
     let turn = Quat::from_euler(
         glam::EulerRot::YXZ,
         rng.range(0.0, std::f32::consts::TAU),
@@ -413,7 +472,13 @@ fn cluster(out: &mut Model, rng: &mut Rng, at: Vec3, size: f32, crown: &Crown, l
     let h = size / 2.0;
     for (u, v) in [(Vec3::X, Vec3::Y), (Vec3::Z, Vec3::Y), (Vec3::X, Vec3::Z)] {
         let (u, v) = (turn * u * h, turn * v * h);
-        card(out, [at - u - v, at + u - v, at + u + v, at - u + v], WHOLE, crown, layer)?;
+        card(
+            out,
+            [at - u - v, at + u - v, at + u + v, at - u + v],
+            WHOLE,
+            crown,
+            layer,
+        )?;
     }
     Ok(())
 }
@@ -428,7 +493,12 @@ fn spray(out: &mut Model, bough: &Bough, width: f32, crown: &Crown, layer: u8) -
     let up = across.cross(tip - base).normalize_or(Vec3::Y) * (bough.length * width / 2.0);
     let up = if up.y < 0.0 { -up } else { up };
     let droop = -up * 0.35;
-    let flat = [base - across + droop, base + across + droop, tip + across + droop, tip - across + droop];
+    let flat = [
+        base - across + droop,
+        base + across + droop,
+        tip + across + droop,
+        tip - across + droop,
+    ];
     card(out, flat, WHOLE, crown, layer)?;
     let standing = [base - up * 0.3, base + up, tip + up, tip - up * 0.3];
     card(out, standing, WHOLE, crown, layer)
@@ -447,14 +517,28 @@ mod tests {
             for variant in 0..3 {
                 let t = tree(species, variant, false, &mut layers).unwrap();
                 let triangles = t.indices.len() / 3;
-                assert!((600..3500).contains(&triangles), "{species:?} {variant}: {triangles} triangles");
+                assert!(
+                    (600..3500).contains(&triangles),
+                    "{species:?} {variant}: {triangles} triangles"
+                );
                 let again = tree(species, variant, false, &mut layers).unwrap();
                 assert_eq!(t.indices, again.indices);
-                assert!(t.vertices.iter().zip(&again.vertices).all(|(a, b)| a.position == b.position && a.normal == b.normal));
+                assert!(
+                    t.vertices
+                        .iter()
+                        .zip(&again.vertices)
+                        .all(|(a, b)| a.position == b.position && a.normal == b.normal)
+                );
                 let other = tree(species, variant + 1, false, &mut layers).unwrap();
-                assert!(other.vertices.len() != t.vertices.len() || other.vertices[0].position != t.vertices[0].position);
+                assert!(
+                    other.vertices.len() != t.vertices.len()
+                        || other.vertices[0].position != t.vertices[0].position
+                );
                 let top = t.vertices.iter().map(|v| v.position[1]).fold(0.0, f32::max);
-                assert!((7.0..14.0).contains(&top), "{species:?} {variant} stands {top} m");
+                assert!(
+                    (7.0..14.0).contains(&top),
+                    "{species:?} {variant} stands {top} m"
+                );
             }
         }
     }
@@ -465,23 +549,44 @@ mod tests {
         for species in ALL {
             for far in [false, true] {
                 let t = tree(species, 0, far, &mut layers).unwrap();
-                let leaves: Vec<&Vertex> = t.vertices.iter().filter(|v| v.material == Material::Foliage).collect();
-                assert!(leaves.len() > 60, "{species:?} has {} leaf corners", leaves.len());
+                let leaves: Vec<&Vertex> = t
+                    .vertices
+                    .iter()
+                    .filter(|v| v.material == Material::Foliage)
+                    .collect();
+                assert!(
+                    leaves.len() > 60,
+                    "{species:?} has {} leaf corners",
+                    leaves.len()
+                );
                 let crown = match species {
                     Species::Spruce => Crown::Axis,
-                    _ => Crown::Ball(leaves.iter().map(|v| Vec3::from(v.position)).sum::<Vec3>() / leaves.len() as f32),
+                    _ => Crown::Ball(
+                        leaves.iter().map(|v| Vec3::from(v.position)).sum::<Vec3>()
+                            / leaves.len() as f32,
+                    ),
                 };
                 let outward = leaves
                     .iter()
                     .filter(|v| {
-                        let n = Vec3::new(v.normal[0].into(), v.normal[1].into(), v.normal[2].into()) / 127.0;
+                        let n =
+                            Vec3::new(v.normal[0].into(), v.normal[1].into(), v.normal[2].into())
+                                / 127.0;
                         n.dot(crown.out(Vec3::from(v.position))) > 0.5
                     })
                     .count();
                 // A cluster's corners may poke past the middle the normals were
                 // taken from, but nearly all face out.
-                assert!(outward * 100 >= leaves.len() * 95, "{species:?}: {outward} of {} face out", leaves.len());
-                let bark = t.vertices.iter().filter(|v| v.material == Material::Plain).count();
+                assert!(
+                    outward * 100 >= leaves.len() * 95,
+                    "{species:?}: {outward} of {} face out",
+                    leaves.len()
+                );
+                let bark = t
+                    .vertices
+                    .iter()
+                    .filter(|v| v.material == Material::Plain)
+                    .count();
                 let least = if far { 20 } else { 100 };
                 assert!(bark > least, "{species:?} has {bark} corners of wood");
             }

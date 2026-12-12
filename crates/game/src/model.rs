@@ -15,7 +15,9 @@ pub struct ConnId(pub u64);
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct ActorId(pub u32);
 
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Copy, Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 pub struct Tick(pub u32);
 
 /// Where an actor stands and the way it faces.
@@ -48,7 +50,11 @@ impl Input {
     /// Movement no longer than 1 and a yaw in [0, 2π).
     pub fn clamped(self) -> Input {
         let len = self.mv.length();
-        let mv = if len > 1.0 { self.mv * (1.0 / len) } else { self.mv };
+        let mv = if len > 1.0 {
+            self.mv * (1.0 / len)
+        } else {
+            self.mv
+        };
         Input {
             mv,
             yaw: self.yaw.rem_euclid(std::f32::consts::TAU),

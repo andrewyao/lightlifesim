@@ -119,7 +119,6 @@ pub(crate) fn blades() -> Rgba {
     canvas.image()
 }
 
-
 /// A layer painted texel by texel: `texel(at)` gives linear colour and
 /// coverage at `at`, from 0 to 1 across the layer.
 fn texels(texel: impl Fn(Vec2) -> [f32; 4]) -> Rgba {
@@ -177,7 +176,9 @@ pub(crate) fn furrowed_bark() -> Rgba {
     const FURROW: [f32; 3] = [0.035, 0.025, 0.018];
     texels(|at| {
         let wander = tiled(at, [3, 4], 11) - 0.5;
-        let across = (std::f32::consts::PI * (at.x * 6.0 + wander * 0.9)).sin().abs();
+        let across = (std::f32::consts::PI * (at.x * 6.0 + wander * 0.9))
+            .sin()
+            .abs();
         let broken = tiled(at, [12, 10], 12);
         let ridge = smoothstep(0.18, 0.55, across + (broken - 0.5) * 0.5);
         let tone = 0.75 + 0.5 * tiled(at, [24, 16], 13);
@@ -194,7 +195,11 @@ pub(crate) fn end_grain() -> Rgba {
     texels(|at| {
         let from = (at - Vec2::splat(0.5)) * 2.0;
         let d = from.length() + (tiled(at, [8, 8], 21) - 0.5) * 0.04;
-        let rings = smoothstep(0.55, 0.9, (d * 9.0 * std::f32::consts::TAU).sin() * 0.5 + 0.5);
+        let rings = smoothstep(
+            0.55,
+            0.9,
+            (d * 9.0 * std::f32::consts::TAU).sin() * 0.5 + 0.5,
+        );
         let wood = mix3(SAPWOOD, RING, rings * 0.6 + smoothstep(0.35, 0.0, d) * 0.3);
         let [r, g, b] = mix3(wood, [0.06, 0.04, 0.03], smoothstep(0.86, 0.92, d));
         [r, g, b, 1.0]
@@ -214,11 +219,23 @@ pub(crate) fn birch_bark() -> Rgba {
         let cell = (at * Vec2::new(DASHES as f32, ROWS as f32)).floor();
         let mut roll = Rng(0xb17c ^ ((cell.x as u64) << 8) ^ ((cell.y as u64) << 24));
         let inside = at * Vec2::new(DASHES as f32, ROWS as f32) - cell;
-        let (cx, cy, long) = (roll.range(0.2, 0.8), roll.range(0.3, 0.7), roll.range(0.15, 0.4));
-        let dash = smoothstep(1.0, 0.7, ((inside.x - cx) / long).powi(2) + ((inside.y - cy) / 0.12).powi(2));
+        let (cx, cy, long) = (
+            roll.range(0.2, 0.8),
+            roll.range(0.3, 0.7),
+            roll.range(0.15, 0.4),
+        );
+        let dash = smoothstep(
+            1.0,
+            0.7,
+            ((inside.x - cx) / long).powi(2) + ((inside.y - cy) / 0.12).powi(2),
+        );
         let dash = dash * f32::from(u8::from(roll.unit() < 0.7));
         let scar = smoothstep(0.7, 0.76, tiled(at, [4, 7], 32));
-        let [r, g, b] = mix3(mix3(WHITE.map(|c| c * tone), [0.12, 0.1, 0.09], dash), SCAR, scar);
+        let [r, g, b] = mix3(
+            mix3(WHITE.map(|c| c * tone), [0.12, 0.1, 0.09], dash),
+            SCAR,
+            scar,
+        );
         [r, g, b, 1.0]
     })
 }
@@ -275,7 +292,13 @@ pub(crate) fn needle_spray() -> Rgba {
         let from = stem(t0);
         let long = side * 0.42 * (1.0 - t0 * 0.75);
         let to = from + Vec2::new(lean * 0.8, -0.6) * long;
-        needles(&mut canvas, &mut rng, |t| from + (to - from) * t, side * 0.1, 0.5 + 0.03 * shoot as f32);
+        needles(
+            &mut canvas,
+            &mut rng,
+            |t| from + (to - from) * t,
+            side * 0.1,
+            0.5 + 0.03 * shoot as f32,
+        );
     }
     needles(&mut canvas, &mut rng, stem, side * 0.13, 0.75);
     canvas.image()
@@ -289,11 +312,16 @@ fn needles(canvas: &mut Canvas, rng: &mut Rng, along: impl Fn(f32) -> Vec2, long
     for i in 0..NEEDLES {
         let t = i as f32 / NEEDLES as f32;
         let at = along(t);
-        let ahead = (along((t + 0.02).min(1.0)) - along((t - 0.02).max(0.0))).normalize_or(Vec2::NEG_Y);
+        let ahead =
+            (along((t + 0.02).min(1.0)) - along((t - 0.02).max(0.0))).normalize_or(Vec2::NEG_Y);
         let side = if i % 2 == 0 { 1.0 } else { -1.0 };
         let sweep = ahead * 0.5 + Vec2::new(-ahead.y, ahead.x) * side;
         let tip = at + sweep.normalize() * long * (1.0 - 0.5 * t) * rng.range(0.75, 1.0);
         let v = value + rng.range(-0.1, 0.25);
-        canvas.stroke(|s| at + (tip - at) * s, |s| 9.0 * (1.0 - s * 0.7), |_, across| leaf_shade(v, across));
+        canvas.stroke(
+            |s| at + (tip - at) * s,
+            |s| 9.0 * (1.0 - s * 0.7),
+            |_, across| leaf_shade(v, across),
+        );
     }
 }

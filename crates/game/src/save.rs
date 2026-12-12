@@ -7,9 +7,17 @@ pub const MAX_NAME: usize = 24;
 /// A player's name with control characters gone, trimmed, at most
 /// `MAX_NAME` characters, and never empty.
 pub fn clean_name(raw: &str) -> String {
-    let s: String = raw.chars().filter(|c| !c.is_control()).take(MAX_NAME).collect();
+    let s: String = raw
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_NAME)
+        .collect();
     let s = s.trim();
-    if s.is_empty() { "Player".into() } else { s.to_owned() }
+    if s.is_empty() {
+        "Player".into()
+    } else {
+        s.to_owned()
+    }
 }
 
 #[cfg(test)]

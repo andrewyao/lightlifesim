@@ -177,13 +177,21 @@ mod tests {
 
     #[test]
     fn no_two_sites_are_within_sight_of_each_other() {
-        let mut sites: Vec<Site> = Place::ALL[1..].iter().map(|p| Where::public(*p).site()).collect();
+        let mut sites: Vec<Site> = Place::ALL[1..]
+            .iter()
+            .map(|p| Where::public(*p).site())
+            .collect();
         sites.extend((0..8).map(|s| Where::bedroom(s).site()));
         for (i, a) in sites.iter().enumerate() {
             assert!(a.contains(a.spawn), "{:?} spawns inside", a.at);
             for b in &sites[i + 1..] {
                 let reach = a.half.length() + b.half.length() + VIEW;
-                assert!(a.center.distance(b.center) > reach, "{:?} and {:?} see each other", a.at, b.at);
+                assert!(
+                    a.center.distance(b.center) > reach,
+                    "{:?} and {:?} see each other",
+                    a.at,
+                    b.at
+                );
             }
         }
     }

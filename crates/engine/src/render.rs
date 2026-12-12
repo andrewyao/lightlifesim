@@ -659,8 +659,10 @@ impl Renderer {
             let data = mesh::build(shape);
             Mesh::new(device, &data.vertices, &data.indices)
         });
-        let characters: Vec<Option<(Dressed, wgpu::TextureView)>> =
-            Character::ALL.iter().map(|&c| dress(device, queue, c)).collect();
+        let characters: Vec<Option<(Dressed, wgpu::TextureView)>> = Character::ALL
+            .iter()
+            .map(|&c| dress(device, queue, c))
+            .collect();
         let lib = model::library();
         let library = Mesh::new32(device, &lib.vertices, &lib.indices);
         let library_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -787,7 +789,11 @@ impl Renderer {
     /// of any already set as `id`.
     pub fn set_terrain(&mut self, device: &wgpu::Device, id: u64, terrain: &Terrain) {
         assert!(terrain.side >= 2, "a patch needs two samples to a side");
-        assert_eq!(terrain.heights.len(), (terrain.side + 2).pow(2), "heights hold a ring around the patch");
+        assert_eq!(
+            terrain.heights.len(),
+            (terrain.side + 2).pow(2),
+            "heights hold a ring around the patch"
+        );
         let data = mesh::terrain(terrain);
         let mut instance = [0.0; 20];
         instance[..16].copy_from_slice(&Mat4::IDENTITY.to_cols_array());
@@ -795,7 +801,9 @@ impl Renderer {
         let (lo, hi) = data
             .vertices
             .iter()
-            .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), v| (lo.min(v[1]), hi.max(v[1])));
+            .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), v| {
+                (lo.min(v[1]), hi.max(v[1]))
+            });
         let half = terrain.step * (terrain.side - 1) as f32 / 2.0;
         let land = Land {
             mesh: Mesh::new(device, &data.vertices, &data.indices),
@@ -805,7 +813,11 @@ impl Renderer {
                 usage: wgpu::BufferUsages::VERTEX,
             }),
             terrain: terrain.clone(),
-            center: Vec3::new(terrain.origin.x + half, (lo + hi) / 2.0, terrain.origin.y + half),
+            center: Vec3::new(
+                terrain.origin.x + half,
+                (lo + hi) / 2.0,
+                terrain.origin.y + half,
+            ),
             reach: half * std::f32::consts::SQRT_2 + (hi - lo) / 2.0,
             shown: true,
         };
@@ -927,7 +939,13 @@ impl Renderer {
                 v[..16].copy_from_slice(&i.model.to_cols_array());
                 v[16..].copy_from_slice(&linear4(i.color, i.material.id()));
                 let kind = i.shape as usize;
-                Item { gpu: v, kind, far: kind, bound: i.bound(), underfoot: false }
+                Item {
+                    gpu: v,
+                    kind,
+                    far: kind,
+                    bound: i.bound(),
+                    underfoot: false,
+                }
             })
             .collect();
         let runs = sort_into_runs::<{ Shape::ALL.len() }>(&mut self.staging, &sights, &instances);
@@ -947,10 +965,17 @@ impl Renderer {
                 v[..16].copy_from_slice(&m.matrix().to_cols_array());
                 // The tint's alpha says whether its edges are forged.
                 v[16..].copy_from_slice(&linear4(m.tint, if m.forged { 2.0 } else { 1.0 }));
-                Item { gpu: v, kind: m.model.index(), far: m.model.far().index(), bound: m.bound(), underfoot: m.model.underfoot() }
+                Item {
+                    gpu: v,
+                    kind: m.model.index(),
+                    far: m.model.far().index(),
+                    bound: m.bound(),
+                    underfoot: m.model.underfoot(),
+                }
             })
             .collect();
-        let model_runs = sort_into_runs::<{ Model::ALL.len() }>(&mut self.model_staging, &sights, &models);
+        let model_runs =
+            sort_into_runs::<{ Model::ALL.len() }>(&mut self.model_staging, &sights, &models);
         upload(
             device,
             queue,
@@ -1035,7 +1060,11 @@ impl Renderer {
         let (depth, _) = self.depth.as_ref().expect("made above");
         // The sky covers the clear; this only matters if it does not.
         let sky = self.backdrop.unwrap_or(sky);
-        let clear = if self.srgb_target || self.backdrop.is_some() { sky } else { env.sky };
+        let clear = if self.srgb_target || self.backdrop.is_some() {
+            sky
+        } else {
+            env.sky
+        };
         if let Some(post) = &mut self.post {
             post.prepare(device, queue, out.size, &env.grade, scene.seconds);
         }
@@ -1144,11 +1173,29 @@ impl Renderer {
 
     /// What the scene pass draws: the land in view, each run of shapes and
     /// models, and the figures.
-    fn scene_triangles(&self, runs: &[u32; Shape::ALL.len()], model_runs: &[u32; Model::ALL.len()]) -> u64 {
-        let land: u64 = self.terrain.values().filter(|l| l.shown).map(|l| u64::from(l.mesh.count)).sum();
-        let shapes: u64 = self.meshes.iter().zip(runs).map(|(m, &n)| u64::from(m.count) * u64::from(n)).sum();
-        let models: u64 =
-            model::library().models.iter().zip(model_runs).map(|(m, &n)| u64::from(m.count) * u64::from(n)).sum();
+    fn scene_triangles(
+        &self,
+        runs: &[u32; Shape::ALL.len()],
+        model_runs: &[u32; Model::ALL.len()],
+    ) -> u64 {
+        let land: u64 = self
+            .terrain
+            .values()
+            .filter(|l| l.shown)
+            .map(|l| u64::from(l.mesh.count))
+            .sum();
+        let shapes: u64 = self
+            .meshes
+            .iter()
+            .zip(runs)
+            .map(|(m, &n)| u64::from(m.count) * u64::from(n))
+            .sum();
+        let models: u64 = model::library()
+            .models
+            .iter()
+            .zip(model_runs)
+            .map(|(m, &n)| u64::from(m.count) * u64::from(n))
+            .sum();
         let figures: u64 = self
             .figures
             .iter()
@@ -1161,7 +1208,12 @@ impl Renderer {
     }
 
     /// Pass `p`'s run of the uploaded instances for each shape.
-    fn draw_instances(&self, pass: &mut wgpu::RenderPass<'_>, runs: &[[u32; Shape::ALL.len()]; PASSES], p: usize) {
+    fn draw_instances(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        runs: &[[u32; Shape::ALL.len()]; PASSES],
+        p: usize,
+    ) {
         let stride = std::mem::size_of::<GpuInstance>() as u64;
         let mut start: u64 = runs[..p].iter().flatten().map(|&n| u64::from(n)).sum();
         for (mesh, &n) in self.meshes.iter().zip(&runs[p]) {
@@ -1186,7 +1238,12 @@ impl Renderer {
     }
 
     /// Pass `p`'s run of the uploaded models for each model.
-    fn draw_models(&self, pass: &mut wgpu::RenderPass<'_>, runs: &[[u32; Model::ALL.len()]; PASSES], p: usize) {
+    fn draw_models(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        runs: &[[u32; Model::ALL.len()]; PASSES],
+        p: usize,
+    ) {
         let stride = std::mem::size_of::<GpuInstance>() as u64;
         let lib = model::library();
         pass.set_bind_group(2, &self.library_group, &[]);
@@ -1247,7 +1304,8 @@ impl Renderer {
                 return;
             };
             let c = f.character as usize;
-            let (Some((dressed, _)), Some(group)) = (&self.characters[c], &self.skeleton_groups[c]) else {
+            let (Some((dressed, _)), Some(group)) = (&self.characters[c], &self.skeleton_groups[c])
+            else {
                 continue;
             };
             let mesh = &dressed[f.outfit as usize];
@@ -1342,7 +1400,11 @@ fn skeleton_groups(
 
 /// `c`'s meshes in each outfit and its texture on the GPU, if its body is
 /// loaded.
-fn dress(device: &wgpu::Device, queue: &wgpu::Queue, c: Character) -> Option<(Dressed, wgpu::TextureView)> {
+fn dress(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    c: Character,
+) -> Option<(Dressed, wgpu::TextureView)> {
     let family = figure::family(c)?;
     let body = family.body(c);
     let upload = |o: Outfit| {
@@ -1546,12 +1608,18 @@ impl Sight {
             let n = p.truncate().length();
             if n > 1e-6 { p / n } else { glam::Vec4::W }
         });
-        Sight { planes, underfoot: true, far: None }
+        Sight {
+            planes,
+            underfoot: true,
+            far: None,
+        }
     }
 
     /// Whether any of the sphere at `center` of radius `reach` lies inside.
     fn holds(&self, (center, reach): (Vec3, f32)) -> bool {
-        self.planes.iter().all(|p| p.truncate().dot(center) + p.w >= -reach)
+        self.planes
+            .iter()
+            .all(|p| p.truncate().dot(center) + p.w >= -reach)
     }
 
     /// The kind `item` draws as, if it draws at all.
@@ -1574,9 +1642,16 @@ const FAR: f32 = 35.0;
 /// their far twins'.
 fn sights(view: &View, suns: &[Mat4; CASCADES.len()]) -> [Sight; PASSES] {
     std::array::from_fn(|p| match p {
-        0 => Sight { far: Some((view.eye, FAR)), ..Sight::of(view.view_proj()) },
+        0 => Sight {
+            far: Some((view.eye, FAR)),
+            ..Sight::of(view.view_proj())
+        },
         1 => Sight::of(suns[0]),
-        _ => Sight { underfoot: false, far: Some((view.eye, 0.0)), ..Sight::of(suns[p - 1]) },
+        _ => Sight {
+            underfoot: false,
+            far: Some((view.eye, 0.0)),
+            ..Sight::of(suns[p - 1])
+        },
     })
 }
 
@@ -1664,7 +1739,11 @@ fn to_linear(c: f32) -> f32 {
 /// slots give no light.
 fn nearest_lights(lights: &[PointLight], eye: glam::Vec3) -> [[f32; 4]; 2 * MAX_LIGHTS] {
     let mut near: Vec<&PointLight> = lights.iter().collect();
-    near.sort_by(|a, b| a.pos.distance_squared(eye).total_cmp(&b.pos.distance_squared(eye)));
+    near.sort_by(|a, b| {
+        a.pos
+            .distance_squared(eye)
+            .total_cmp(&b.pos.distance_squared(eye))
+    });
     let mut out = [[0.0; 4]; 2 * MAX_LIGHTS];
     for (slot, l) in out.chunks_exact_mut(2).zip(near) {
         let [r, g, b] = l.color.map(to_linear).map(|c| c * l.intensity);
@@ -1684,10 +1763,13 @@ mod tests {
     use glam::{Vec3, Vec3Swizzles, Vec4Swizzles};
     use naga::back::glsl;
 
-    use super::{CASCADES, Item, MAX_LIGHTS, SCENE_WGSL, SHADOW_RES, Sight, nearest_lights, sights, sort_into_runs, sun_view_proj};
-    use crate::draw::Shape;
-    use crate::draw::PointLight;
+    use super::{
+        CASCADES, Item, MAX_LIGHTS, SCENE_WGSL, SHADOW_RES, Sight, nearest_lights, sights,
+        sort_into_runs, sun_view_proj,
+    };
     use crate::camera::{FollowCamera, View};
+    use crate::draw::PointLight;
+    use crate::draw::Shape;
     use crate::post::{BLOOM_WGSL, POST_WGSL};
 
     const SUN: Vec3 = Vec3::new(0.45, 1.0, 0.3);
@@ -1709,8 +1791,14 @@ mod tests {
         let view = FollowCamera::new(Vec3::new(0.0, 1.0, 0.0), 0.0).view(1.5);
         let eye = Sight::of(view.view_proj());
         let ahead = view.view.inverse().transform_vector3(Vec3::NEG_Z);
-        assert!(eye.holds((view.eye + ahead * 20.0, 0.0)), "what the eye looks at");
-        assert!(!eye.holds((view.eye - ahead * 20.0, 1.0)), "what is behind the eye");
+        assert!(
+            eye.holds((view.eye + ahead * 20.0, 0.0)),
+            "what the eye looks at"
+        );
+        assert!(
+            !eye.holds((view.eye - ahead * 20.0, 1.0)),
+            "what is behind the eye"
+        );
         let side = view.view.inverse().transform_vector3(Vec3::X);
         let off = view.eye + ahead * 10.0 + side * 30.0;
         assert!(!eye.holds((off, 0.5)), "a pebble off to the side");
@@ -1722,7 +1810,11 @@ mod tests {
                 for z in -40..40 {
                     for y in [0.0, 8.0, 60.0] {
                         let p = Vec3::new(x as f32 * 4.0 + 0.5, y, z as f32 * 4.0 + 0.5);
-                        assert_eq!(sun.holds((p, 0.0)), holds(&view, half, p), "{p} on the {half} m map");
+                        assert_eq!(
+                            sun.holds((p, 0.0)),
+                            holds(&view, half, p),
+                            "{p} on the {half} m map"
+                        );
                     }
                 }
             }
@@ -1735,7 +1827,13 @@ mod tests {
     fn ground_cover_casts_only_into_the_finest_shadow_map() {
         let view = FollowCamera::new(Vec3::new(0.0, 1.0, 0.0), 0.0).view(1.5);
         let suns = CASCADES.map(|half| sun_view_proj(&view, SUN, half, 0.0));
-        let at = |kind, underfoot| Item { gpu: [0.0; 20], kind, far: kind, bound: (Vec3::new(0.0, 0.2, 2.0), 0.3), underfoot };
+        let at = |kind, underfoot| Item {
+            gpu: [0.0; 20],
+            kind,
+            far: kind,
+            bound: (Vec3::new(0.0, 0.2, 2.0), 0.3),
+            underfoot,
+        };
         let items = [at(0, true), at(1, false)];
         let runs = sort_into_runs::<2>(&mut Vec::new(), &sights(&view, &suns), &items);
         assert_eq!(runs, [[1, 1], [1, 1], [0, 1], [0, 1]]);
@@ -1749,7 +1847,13 @@ mod tests {
         let view = FollowCamera::new(Vec3::new(0.0, 1.0, 0.0), 0.0).view(1.5);
         let ahead = view.view.inverse().transform_vector3(Vec3::NEG_Z);
         let suns = CASCADES.map(|half| sun_view_proj(&view, SUN, half, 0.0));
-        let tree = |d: f32| Item { gpu: [0.0; 20], kind: 0, far: 1, bound: (view.eye + ahead * d, 5.0), underfoot: false };
+        let tree = |d: f32| Item {
+            gpu: [0.0; 20],
+            kind: 0,
+            far: 1,
+            bound: (view.eye + ahead * d, 5.0),
+            underfoot: false,
+        };
         let near = sort_into_runs::<2>(&mut Vec::new(), &sights(&view, &suns), &[tree(8.0)]);
         assert_eq!(near, [[1, 0], [1, 0], [0, 1], [0, 1]]);
         let far = sort_into_runs::<2>(&mut Vec::new(), &sights(&view, &suns), &[tree(60.0)]);

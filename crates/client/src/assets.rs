@@ -61,13 +61,17 @@ async fn install(pending: Files<Promise>) -> Result<Installed, String> {
 }
 
 async fn bytes(pending: &Promise) -> Result<Vec<u8>, String> {
-    let buf = JsFuture::from(pending.clone()).await.map_err(|e| describe(&e))?;
+    let buf = JsFuture::from(pending.clone())
+        .await
+        .map_err(|e| describe(&e))?;
     Ok(Uint8Array::new(&buf).to_vec())
 }
 
 async fn fetch(url: &'static str) -> Result<JsValue, JsValue> {
     let window = web_sys::window().ok_or("no window")?;
-    let resp: web_sys::Response = JsFuture::from(window.fetch_with_str(url)).await?.dyn_into()?;
+    let resp: web_sys::Response = JsFuture::from(window.fetch_with_str(url))
+        .await?
+        .dyn_into()?;
     if !resp.ok() {
         return Err(format!("{url}: HTTP {}", resp.status()).into());
     }

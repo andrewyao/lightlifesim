@@ -101,7 +101,9 @@ impl Character {
 
     /// The packed body a pack names `name`.
     fn packed(name: &str) -> Option<Character> {
-        Character::PACKED.into_iter().find(|c| format!("{c:?}") == name)
+        Character::PACKED
+            .into_iter()
+            .find(|c| format!("{c:?}") == name)
     }
     /// The bodies on the people's shared skeleton.
     pub const HUMANS: [Character; 2] = [Character::Man, Character::Woman];
@@ -409,7 +411,11 @@ impl Stroke {
         let s = smooth((t - from) / (to - from));
         // The curve through all three keys, and how it turns there.
         let [a, b, c] = self.keys();
-        let w = [(2.0 * s - 1.0) * (s - 1.0), 4.0 * s * (1.0 - s), s * (2.0 * s - 1.0)];
+        let w = [
+            (2.0 * s - 1.0) * (s - 1.0),
+            4.0 * s * (1.0 - s),
+            s * (2.0 * s - 1.0),
+        ];
         let dw = [4.0 * s - 3.0, 4.0 - 8.0 * s, 4.0 * s - 1.0];
         let mix = |w: [f32; 3], f: fn(&Key) -> Vec3| f(&a) * w[0] + f(&b) * w[1] + f(&c) * w[2];
         let blade = mix(w, |k| k.blade).normalize();
@@ -445,7 +451,10 @@ pub fn blade(figure: &Figure) -> Mat3 {
     let (dir, edge) = match figure.pose.hands {
         Hands::Stroke { kind, t } => {
             let (weight, k, edge) = kind.at(t.clamp(0.0, 1.0));
-            (carried.lerp(k.blade, weight).normalize(), rightward.lerp(edge, weight))
+            (
+                carried.lerp(k.blade, weight).normalize(),
+                rightward.lerp(edge, weight),
+            )
         }
         _ => (carried, rightward),
     };
@@ -819,7 +828,15 @@ pub(crate) fn load_pack(bytes: &[u8]) -> Result<Vec<Character>, BadAsset> {
         let name = r.name()?;
         let c = Character::packed(&name).ok_or(BadAsset::Unknown(name))?;
         let n = r.u32()?;
-        families.push((c, Arc::new(Figures::parse_family(r.take(n)?, BEAST_CLIP_NAMES, &[c], false)?)));
+        families.push((
+            c,
+            Arc::new(Figures::parse_family(
+                r.take(n)?,
+                BEAST_CLIP_NAMES,
+                &[c],
+                false,
+            )?),
+        ));
     }
     let mut packed = PACKED.write().map_err(|_| BadAsset::Truncated)?;
     let loaded = families.iter().map(|(c, _)| *c).collect();
@@ -1284,11 +1301,17 @@ impl Figures {
     /// ground.
     fn toppled(&self, figure: &Figure) -> Affine3A {
         let turn = Quat::from_rotation_y(figure.yaw);
-        let glide = if self.rig.is_some() { smooth(figure.pose.glide) } else { 0.0 };
+        let glide = if self.rig.is_some() {
+            smooth(figure.pose.glide)
+        } else {
+            0.0
+        };
         // A flyer pitches forward about its hips to lie along its flight.
         let hips = figure.feet + Vec3::Y * (GLIDE_HIPS * figure.scale);
         let dive = Affine3A::from_translation(hips)
-            * Affine3A::from_quat(turn * Quat::from_rotation_x(glide * GLIDE_PITCH) * turn.inverse())
+            * Affine3A::from_quat(
+                turn * Quat::from_rotation_x(glide * GLIDE_PITCH) * turn.inverse(),
+            )
             * Affine3A::from_translation(-hips);
         let fallen = figure.pose.fallen.clamp(0.0, 1.0);
         if fallen == 0.0 {
@@ -1351,8 +1374,16 @@ impl Figures {
     /// Each joint's local rotation and translation on `body` in `pose`.
     fn locals(&self, body: &Body, pose: Pose) -> [(Quat, Vec3); JOINTS] {
         // A flyer holds still: the gait gives way to standing at rest.
-        let glide = if self.rig.is_some() { smooth(pose.glide) } else { 0.0 };
-        let swim = if self.swim.is_some() { pose.swim.clamp(0.0, 1.0) * (1.0 - glide) } else { 0.0 };
+        let glide = if self.rig.is_some() {
+            smooth(pose.glide)
+        } else {
+            0.0
+        };
+        let swim = if self.swim.is_some() {
+            pose.swim.clamp(0.0, 1.0) * (1.0 - glide)
+        } else {
+            0.0
+        };
         let air = pose.air.clamp(0.0, 1.0) * (1.0 - swim) * (1.0 - glide);
         let mut weights = self
             .ground(body, pose.speed.max(0.0))
@@ -1361,9 +1392,20 @@ impl Figures {
         weights[Clip::Jump as usize] = air;
         let looped = |t: &Track| (pose.clock / t.seconds).rem_euclid(1.0);
         let phase = pose.phase.rem_euclid(1.0);
-        let at = [looped(&self.clips[Clip::Idle as usize]), phase, phase, phase, looped(&self.clips[Clip::Jump as usize])];
-        let mut parts: Vec<(&Track, f32, f32)> =
-            self.clips.iter().zip(weights).zip(at).map(|((t, w), u)| (t, w, u)).collect();
+        let at = [
+            looped(&self.clips[Clip::Idle as usize]),
+            phase,
+            phase,
+            phase,
+            looped(&self.clips[Clip::Jump as usize]),
+        ];
+        let mut parts: Vec<(&Track, f32, f32)> = self
+            .clips
+            .iter()
+            .zip(weights)
+            .zip(at)
+            .map(|((t, w), u)| (t, w, u))
+            .collect();
         if let Some([idle, forward]) = &self.swim {
             let along = (pose.speed / STROKING).clamp(0.0, 1.0);
             parts.push((idle, swim * (1.0 - along), looped(idle)));
@@ -1474,7 +1516,12 @@ impl Figures {
     }
 
     /// Turns `joints` of `locals` `by` of the way to how `to` has them.
-    fn blend(locals: &mut [(Quat, Vec3); JOINTS], to: &[(Quat, Vec3); JOINTS], joints: &[usize], by: f32) {
+    fn blend(
+        locals: &mut [(Quat, Vec3); JOINTS],
+        to: &[(Quat, Vec3); JOINTS],
+        joints: &[usize],
+        by: f32,
+    ) {
         if by <= 0.0 {
             return;
         }
@@ -1494,7 +1541,11 @@ impl Figures {
         self.turn(&mut full, rig.neck, Quat::from_rotation_x(-GLIDE_LOOK));
         let limbs = [
             (rig.left, GLIDE_ARM, Vec3::NEG_Z),
-            (rig.right, GLIDE_ARM * Vec3::new(-1.0, 1.0, 1.0), Vec3::NEG_Z),
+            (
+                rig.right,
+                GLIDE_ARM * Vec3::new(-1.0, 1.0, 1.0),
+                Vec3::NEG_Z,
+            ),
             (rig.legs[0], GLIDE_LEG, Vec3::Z),
             (rig.legs[1], GLIDE_LEG * Vec3::new(-1.0, 1.0, 1.0), Vec3::Z),
         ];
@@ -1535,10 +1586,22 @@ impl Figures {
     /// Sets the upper body for a bow: the chest turned side-on and the bow
     /// arm out by `raise`, the string hand at the nock, the cheek, or the
     /// quiver as `pull` and `fetch` say.
-    fn draw_bow(&self, rig: Rig, locals: &mut [(Quat, Vec3); JOINTS], raise: f32, pull: f32, fetch: f32) {
+    fn draw_bow(
+        &self,
+        rig: Rig,
+        locals: &mut [(Quat, Vec3); JOINTS],
+        raise: f32,
+        pull: f32,
+        fetch: f32,
+    ) {
         let mut low = *locals;
         let length = self.length(locals, rig.left);
-        self.reach(&mut low, rig.left, self.at(locals, rig.left.upper) + BOW_LOW * length, BOW_ELBOW);
+        self.reach(
+            &mut low,
+            rig.left,
+            self.at(locals, rig.left.upper) + BOW_LOW * length,
+            BOW_ELBOW,
+        );
         let mut full = *locals;
         self.turn(&mut full, rig.chest, Quat::from_rotation_y(DRAW_TWIST));
         self.turn(&mut full, rig.neck, Quat::from_rotation_y(-DRAW_TWIST));
@@ -1548,17 +1611,28 @@ impl Figures {
         if raise <= BOW_READY {
             Self::blend(locals, &low, &bow_arm, raise / BOW_READY);
         } else {
-            Self::blend(&mut low, &full, &bow_arm, (raise - BOW_READY) / (1.0 - BOW_READY));
+            Self::blend(
+                &mut low,
+                &full,
+                &bow_arm,
+                (raise - BOW_READY) / (1.0 - BOW_READY),
+            );
             Self::blend(locals, &low, &bow_arm, 1.0);
         }
 
         let right = Vec3::new(-1.0, 1.0, 1.0);
         let nock = self.at(locals, rig.left.hand) - Vec3::Z * BOW_NOCK;
         let cheek = self.at(locals, rig.head) + CHEEK;
-        let quiver = self.at(locals, rig.right.upper) + OVER_SHOULDER * right * self.length(locals, rig.right);
+        let quiver = self.at(locals, rig.right.upper)
+            + OVER_SHOULDER * right * self.length(locals, rig.right);
         let mut full = *locals;
         let target = nock.lerp(cheek, pull).lerp(quiver, fetch);
-        self.reach(&mut full, rig.right, target, STRING_ELBOW.lerp(UP_ELBOW * right, fetch));
+        self.reach(
+            &mut full,
+            rig.right,
+            target,
+            STRING_ELBOW.lerp(UP_ELBOW * right, fetch),
+        );
         let on = (raise / BOW_READY).max(fetch).min(1.0);
         Self::blend(locals, &full, &[rig.right.upper, rig.right.lower], on);
     }
@@ -1572,7 +1646,12 @@ impl Figures {
         self.turn(&mut full, rig.neck, Quat::from_rotation_y(-k.twist * 0.5));
         let target = self.at(&full, rig.right.upper) + k.hand * self.length(&full, rig.right);
         self.reach(&mut full, rig.right, target, STROKE_ELBOW);
-        Self::blend(locals, &full, &[rig.chest, rig.neck, rig.right.upper, rig.right.lower], weight);
+        Self::blend(
+            locals,
+            &full,
+            &[rig.chest, rig.neck, rig.right.upper, rig.right.lower],
+            weight,
+        );
     }
 
     /// Each joint's transform in the world for `figure`.
@@ -1582,7 +1661,8 @@ impl Figures {
             * Affine3A::from_scale_rotation_translation(
                 Vec3::splat(figure.scale),
                 Quat::from_rotation_y(figure.yaw),
-                figure.feet + Vec3::Y * (body.lift * figure.scale * figure.pose.air.clamp(0.0, 1.0)),
+                figure.feet
+                    + Vec3::Y * (body.lift * figure.scale * figure.pose.air.clamp(0.0, 1.0)),
             );
         self.posed(&self.locals(body, figure.pose), place)
     }
@@ -1596,7 +1676,8 @@ impl Figures {
             if let Some(&Some((group, along))) = body.girth.get(j) {
                 // Thicker across the bone, as long along it.
                 let k = figure.paint.girth[group].clamp(0.5, 2.0);
-                let across = Mat3::IDENTITY - Mat3::from_cols(along * along.x, along * along.y, along * along.z);
+                let across = Mat3::IDENTITY
+                    - Mat3::from_cols(along * along.x, along * along.y, along * along.z);
                 *o *= Affine3A::from_mat3(Mat3::IDENTITY + across * (k - 1.0));
             }
             *o *= *ibm;
@@ -1622,10 +1703,22 @@ impl Figures {
         let leg = rig.legs[0];
         let ankle = at(leg.hand).y;
         [
-            along([arm.upper, arm.lower, arm.hand].map(|j| at(j).x.abs()), cut.sleeve.clamp(-1.0, 2.0)),
-            along([at(rig.pelvis).y, at(rig.chest).y, at(rig.chest).y], cut.waist.clamp(-0.6, 1.0)),
-            along([leg.upper, leg.lower, leg.hand].map(|j| at(j).y), cut.leg.clamp(0.0, 2.0)),
-            along([at(rig.neck).y, at(rig.head).y, at(rig.head).y], cut.collar.clamp(0.0, 1.0)),
+            along(
+                [arm.upper, arm.lower, arm.hand].map(|j| at(j).x.abs()),
+                cut.sleeve.clamp(-1.0, 2.0),
+            ),
+            along(
+                [at(rig.pelvis).y, at(rig.chest).y, at(rig.chest).y],
+                cut.waist.clamp(-0.6, 1.0),
+            ),
+            along(
+                [leg.upper, leg.lower, leg.hand].map(|j| at(j).y),
+                cut.leg.clamp(0.0, 2.0),
+            ),
+            along(
+                [at(rig.neck).y, at(rig.head).y, at(rig.head).y],
+                cut.collar.clamp(0.0, 1.0),
+            ),
             ankle + (at(leg.lower).y - ankle) * 0.1,
         ]
     }
@@ -1702,7 +1795,6 @@ mod tests {
     use super::*;
     use crate::draw::{AVATAR_HEIGHT, facing};
 
-
     fn figure(character: Character, feet: Vec3, yaw: f32, pose: Pose) -> Figure {
         Figure {
             character,
@@ -1768,7 +1860,13 @@ mod tests {
                 out.push(Hands::Sheath { at, t });
             }
         }
-        for (raise, pull, fetch) in [(0.0, 0.0, 0.0), (0.3, 0.1, 0.0), (1.0, 1.0, 0.0), (1.0, 0.0, 1.0), (0.5, 0.5, 0.5)] {
+        for (raise, pull, fetch) in [
+            (0.0, 0.0, 0.0),
+            (0.3, 0.1, 0.0),
+            (1.0, 1.0, 0.0),
+            (1.0, 0.0, 1.0),
+            (0.5, 0.5, 0.5),
+        ] {
             out.push(Hands::Bow { raise, pull, fetch });
         }
         for kind in Stroke::ALL {
@@ -1804,7 +1902,11 @@ mod tests {
                     fallen: t,
                     ..Pose::default()
                 }))
-                .chain(every_hands().into_iter().map(|h| holding(h, walking(0.2, 3.0))));
+                .chain(
+                    every_hands()
+                        .into_iter()
+                        .map(|h| holding(h, walking(0.2, 3.0))),
+                );
             for pose in poses {
                 for yaw in [0.0, 1.0, -2.5] {
                     for outfit in worn(c) {
@@ -1860,7 +1962,11 @@ mod tests {
                     .partition(|v| v.normal[3] as u8 >= part::HAIR);
                 let bind: Vec<Vec3> = bind.iter().map(|v| Vec3::from_array(v.pos)).collect();
                 let hair: Vec<Vec3> = hair.iter().map(|v| Vec3::from_array(v.pos)).collect();
-                assert!(hair.is_empty() || high(&hair) < AVATAR_HEIGHT + 0.1, "{c:?} hair {}", high(&hair));
+                assert!(
+                    hair.is_empty() || high(&hair) < AVATAR_HEIGHT + 0.1,
+                    "{c:?} hair {}",
+                    high(&hair)
+                );
                 assert!(low(&bind).abs() < 0.01, "{c:?} {outfit:?} {}", low(&bind));
                 let top = high(&bind);
                 if outfit == Outfit::Bare {
@@ -2057,16 +2163,27 @@ mod tests {
                 let f = figure(c, Vec3::ZERO, 0.0, pose);
                 (joint_at(&f, "Head"), joint_at(&f, "hand_l"))
             };
-            let swimming = |phase: f32, speed: f32| Pose { swim: 1.0, ..walking(phase, speed) };
+            let swimming = |phase: f32, speed: f32| Pose {
+                swim: 1.0,
+                ..walking(phase, speed)
+            };
             if figures().swim.is_none() {
                 assert_eq!(at(swimming(0.3, 2.5)), at(walking(0.3, 2.5)), "{c:?}");
                 continue;
             }
             let (standing, _) = at(Pose::default());
             let (head, hand) = at(swimming(0.0, 2.5));
-            assert!(head.y < standing.y * 0.4, "{c:?} lies flat: head at {} of {}", head.y, standing.y);
+            assert!(
+                head.y < standing.y * 0.4,
+                "{c:?} lies flat: head at {} of {}",
+                head.y,
+                standing.y
+            );
             let (_, later) = at(swimming(0.5, 2.5));
-            assert!(hand.distance(later) > 0.1, "{c:?} strokes: {hand} then {later}");
+            assert!(
+                hand.distance(later) > 0.1,
+                "{c:?} strokes: {hand} then {later}"
+            );
             assert!(strokes_per_metre(c).is_some_and(|n| n > 0.0));
         }
     }
@@ -2283,7 +2400,11 @@ mod tests {
                 },
             ]
             .into_iter()
-            .chain(every_hands().into_iter().map(|h| holding(h, walking(0.4, 2.0))));
+            .chain(
+                every_hands()
+                    .into_iter()
+                    .map(|h| holding(h, walking(0.4, 2.0))),
+            );
             for pose in poses {
                 let f = figure(c, Vec3::ZERO, 1.0, pose);
                 // A root's children move freely: the pelvis bobs.
@@ -2333,7 +2454,10 @@ mod tests {
             for yaw in [0.0, 2.0] {
                 for gait in [Pose::default(), walking(0.3, 2.0)] {
                     let at = |h: Hands, j: Joint| own(c, yaw, gait, h, j);
-                    let (rest, drawn) = (at(Hands::Free, Joint::LeftHand), at(bow(1.0, 1.0, 0.0), Joint::LeftHand));
+                    let (rest, drawn) = (
+                        at(Hands::Free, Joint::LeftHand),
+                        at(bow(1.0, 1.0, 0.0), Joint::LeftHand),
+                    );
                     assert!(
                         drawn.z > rest.z + 0.12 && drawn.z > 0.18,
                         "{c:?} bow hand {} ahead, was {}",
@@ -2349,14 +2473,18 @@ mod tests {
                     );
                     let face = |h: Hands| at(h, Joint::RightHand).distance(at(h, Joint::Head));
                     assert!(
-                        face(bow(1.0, 1.0, 0.0)) < 0.12 && face(bow(1.0, 1.0, 0.0)) < face(Hands::Free) - 0.1,
+                        face(bow(1.0, 1.0, 0.0)) < 0.12
+                            && face(bow(1.0, 1.0, 0.0)) < face(Hands::Free) - 0.1,
                         "{c:?} string hand {} from the head, was {}",
                         face(bow(1.0, 1.0, 0.0)),
                         face(Hands::Free)
                     );
                     let ready = bow(BOW_READY, 0.0, 0.0);
                     let nocked = at(ready, Joint::RightHand).distance(at(ready, Joint::LeftHand));
-                    assert!(nocked < 0.1, "{c:?} the string hand nocks at the bow, {nocked} off");
+                    assert!(
+                        nocked < 0.1,
+                        "{c:?} the string hand nocks at the bow, {nocked} off"
+                    );
                 }
             }
         }
@@ -2369,9 +2497,18 @@ mod tests {
             let hand = at(bow(1.0, 1.0, 1.0), Joint::RightHand);
             let chest = at(Hands::Free, Joint::Chest);
             let head = at(Hands::Free, Joint::Head);
-            assert!(hand.x < chest.x, "{c:?} on the right: {hand} by the chest at {chest}");
-            assert!(hand.z < chest.z, "{c:?} behind: {hand} by the chest at {chest}");
-            assert!(hand.y > (chest.y + head.y) / 2.0, "{c:?} over the shoulder: {hand}, the head at {head}");
+            assert!(
+                hand.x < chest.x,
+                "{c:?} on the right: {hand} by the chest at {chest}"
+            );
+            assert!(
+                hand.z < chest.z,
+                "{c:?} behind: {hand} by the chest at {chest}"
+            );
+            assert!(
+                hand.y > (chest.y + head.y) / 2.0,
+                "{c:?} over the shoulder: {hand}, the head at {head}"
+            );
         }
     }
 
@@ -2380,12 +2517,27 @@ mod tests {
         for c in Character::HUMANS {
             let at = |h: Hands, j: Joint| own(c, -1.0, Pose::default(), h, j);
             let chest = at(Hands::Free, Joint::Chest);
-            for (sling, hand, side) in [(Sling::RightShoulder, Joint::RightHand, -1.0), (Sling::LeftShoulder, Joint::LeftHand, 1.0)] {
+            for (sling, hand, side) in [
+                (Sling::RightShoulder, Joint::RightHand, -1.0),
+                (Sling::LeftShoulder, Joint::LeftHand, 1.0),
+            ] {
                 let p = at(Hands::Sheath { at: sling, t: 1.0 }, hand);
-                assert!(p.y > chest.y && p.z < chest.z && (p.x - chest.x) * side > 0.0, "{c:?} {sling:?} hand at {p}");
+                assert!(
+                    p.y > chest.y && p.z < chest.z && (p.x - chest.x) * side > 0.0,
+                    "{c:?} {sling:?} hand at {p}"
+                );
             }
-            let hip = at(Hands::Sheath { at: Sling::Hip, t: 1.0 }, Joint::RightHand);
-            assert!(hip.y < at(Hands::Free, Joint::Hips).y + 0.1 && hip.x < 0.0, "{c:?} hand on the hip at {hip}");
+            let hip = at(
+                Hands::Sheath {
+                    at: Sling::Hip,
+                    t: 1.0,
+                },
+                Joint::RightHand,
+            );
+            assert!(
+                hip.y < at(Hands::Free, Joint::Hips).y + 0.1 && hip.x < 0.0,
+                "{c:?} hand on the hip at {hip}"
+            );
         }
     }
 
@@ -2398,11 +2550,22 @@ mod tests {
             let with = |h: Hands| m.palette(&figure(c, Vec3::ZERO, 0.8, holding(h, gait)));
             for kind in Stroke::ALL {
                 for t in [0.0, 1.0] {
-                    assert_eq!(still, with(Hands::Stroke { kind, t }), "{c:?} {kind:?} at {t}");
+                    assert_eq!(
+                        still,
+                        with(Hands::Stroke { kind, t }),
+                        "{c:?} {kind:?} at {t}"
+                    );
                 }
             }
             assert_eq!(still, with(bow(0.0, 0.0, 0.0)), "{c:?} bow carried");
-            assert_eq!(still, with(Hands::Sheath { at: Sling::Hip, t: 0.0 }), "{c:?} not yet reaching");
+            assert_eq!(
+                still,
+                with(Hands::Sheath {
+                    at: Sling::Hip,
+                    t: 0.0
+                }),
+                "{c:?} not yet reaching"
+            );
         }
     }
 
@@ -2426,17 +2589,40 @@ mod tests {
     fn each_stroke_carries_the_hand_its_own_way() {
         for c in Character::HUMANS {
             for gait in [Pose::default(), walking(0.3, 3.0)] {
-                let hand = |kind: Stroke, t: f32| own(c, 2.0, gait, Hands::Stroke { kind, t }, Joint::RightHand);
+                let hand = |kind: Stroke, t: f32| {
+                    own(c, 2.0, gait, Hands::Stroke { kind, t }, Joint::RightHand)
+                };
                 let [wound, done] = Stroke::CUT;
                 let (f0, f1) = (hand(Stroke::Forehand, wound), hand(Stroke::Forehand, done));
-                assert!(f0.y > f1.y + 0.15 && f0.x < f1.x, "{c:?} forehand high right {f0} to low left {f1}");
+                assert!(
+                    f0.y > f1.y + 0.15 && f0.x < f1.x,
+                    "{c:?} forehand high right {f0} to low left {f1}"
+                );
                 let (b0, b1) = (hand(Stroke::Backhand, wound), hand(Stroke::Backhand, done));
-                assert!(b0.y + 0.15 < b1.y && b0.x > b1.x, "{c:?} backhand low left {b0} to high right {b1}");
+                assert!(
+                    b0.y + 0.15 < b1.y && b0.x > b1.x,
+                    "{c:?} backhand low left {b0} to high right {b1}"
+                );
                 let (t0, t1) = (hand(Stroke::Thrust, wound), hand(Stroke::Thrust, 0.5));
-                assert!(t1.z > t0.z + 0.2, "{c:?} thrust drives from {t0} out to {t1}");
-                let chest = own(c, 2.0, gait, Hands::Stroke { kind: Stroke::Behind, t: 0.5 }, Joint::Chest);
+                assert!(
+                    t1.z > t0.z + 0.2,
+                    "{c:?} thrust drives from {t0} out to {t1}"
+                );
+                let chest = own(
+                    c,
+                    2.0,
+                    gait,
+                    Hands::Stroke {
+                        kind: Stroke::Behind,
+                        t: 0.5,
+                    },
+                    Joint::Chest,
+                );
                 let mid = hand(Stroke::Behind, 0.5);
-                assert!(mid.z < chest.z, "{c:?} cutting behind, the hand {mid} is behind the chest {chest}");
+                assert!(
+                    mid.z < chest.z,
+                    "{c:?} cutting behind, the hand {mid} is behind the chest {chest}"
+                );
             }
         }
     }
@@ -2445,13 +2631,32 @@ mod tests {
     fn a_blade_is_turned_by_a_true_frame_and_points_behind_for_a_cut_behind() {
         for kind in Stroke::ALL {
             for t in [0.0, 0.2, 0.35, 0.5, 0.65, 0.8, 1.0] {
-                let f = figure(Character::Man, Vec3::ZERO, 1.3, holding(Hands::Stroke { kind, t }, Pose::default()));
+                let f = figure(
+                    Character::Man,
+                    Vec3::ZERO,
+                    1.3,
+                    holding(Hands::Stroke { kind, t }, Pose::default()),
+                );
                 let m = blade(&f);
                 assert!((m.determinant() - 1.0).abs() < 1e-3, "{kind:?} at {t}: {m}");
-                assert!((m.transpose() * m).abs_diff_eq(Mat3::IDENTITY, 1e-3), "{kind:?} at {t}: {m}");
+                assert!(
+                    (m.transpose() * m).abs_diff_eq(Mat3::IDENTITY, 1e-3),
+                    "{kind:?} at {t}: {m}"
+                );
             }
         }
-        let behind = blade(&figure(Character::Woman, Vec3::ZERO, 1.3, holding(Hands::Stroke { kind: Stroke::Behind, t: 0.7 }, Pose::default())));
+        let behind = blade(&figure(
+            Character::Woman,
+            Vec3::ZERO,
+            1.3,
+            holding(
+                Hands::Stroke {
+                    kind: Stroke::Behind,
+                    t: 0.7,
+                },
+                Pose::default(),
+            ),
+        ));
         assert!(behind.x_axis.dot(facing(1.3)) < -0.3, "{behind}");
     }
 
@@ -2504,7 +2709,12 @@ mod tests {
         for c in Character::HUMANS {
             for yaw in [0.0, 1.0, -2.5] {
                 let feet = Vec3::new(1.0, 2.0, -3.0);
-                let pose = Pose { glide: 1.0, air: 1.0, speed: 12.0, ..Pose::default() };
+                let pose = Pose {
+                    glide: 1.0,
+                    air: 1.0,
+                    speed: 12.0,
+                    ..Pose::default()
+                };
                 let f = figure(c, feet, yaw, pose);
                 let (ahead, left) = (facing(yaw), Vec3::Y.cross(facing(yaw)));
                 let at = |j| Vec3::from(joint(&f, j).unwrap().translation);
@@ -2516,8 +2726,12 @@ mod tests {
                 };
                 let (head, chest) = (rel(Joint::Head), rel(Joint::Chest));
                 let [lh, rh, ls, rs, lf, rf] = [
-                    Joint::LeftHand, Joint::RightHand, Joint::LeftShoulder,
-                    Joint::RightShoulder, Joint::LeftFoot, Joint::RightFoot,
+                    Joint::LeftHand,
+                    Joint::RightHand,
+                    Joint::LeftShoulder,
+                    Joint::RightShoulder,
+                    Joint::LeftFoot,
+                    Joint::RightFoot,
                 ]
                 .map(rel);
                 let say = format!("{c:?} yaw {yaw}: head {head} hands {lh} {rh} feet {lf} {rf}");
@@ -2526,13 +2740,19 @@ mod tests {
                 for p in [head, lh, rh, lf, rf] {
                     assert!(p.z.abs() < 0.2, "lying level: {say}");
                 }
-                assert!(lh.y - ls.y > 0.25 && rs.y - rh.y > 0.25, "arms out wide: {say}");
+                assert!(
+                    lh.y - ls.y > 0.25 && rs.y - rh.y > 0.25,
+                    "arms out wide: {say}"
+                );
                 assert!(lf.y - rf.y > 0.25, "legs apart: {say}");
                 // Face down: the back is up.
                 let back = Vec3::from(joint(&f, Joint::Chest).unwrap().matrix3.z_axis);
                 let standing = figure(c, feet, yaw, Pose::default());
                 let front = Vec3::from(joint(&standing, Joint::Chest).unwrap().matrix3.z_axis);
-                assert!(front.dot(ahead).abs() > 0.5 && back.dot(Vec3::Y).abs() > 0.5, "{say}");
+                assert!(
+                    front.dot(ahead).abs() > 0.5 && back.dot(Vec3::Y).abs() > 0.5,
+                    "{say}"
+                );
             }
         }
     }
@@ -2567,7 +2787,10 @@ mod tests {
                 let back = flat.dot(facing(yaw));
                 let side = flat.dot(Vec3::Y.cross(facing(yaw)));
                 if c == Character::Spider {
-                    assert!(flat.length() < 0.3, "{c:?} yaw {yaw}: crumples where it stood, not {flat}");
+                    assert!(
+                        flat.length() < 0.3,
+                        "{c:?} yaw {yaw}: crumples where it stood, not {flat}"
+                    );
                 } else if c.has_hands() {
                     assert!(
                         back < -0.5 * tall,

@@ -55,7 +55,8 @@ impl Gait {
             self.rough += (sample - self.rough) * k;
             self.speed += (self.rough - self.speed) * k;
             let metres = (dt_ms / 1000.0) as f32 * self.speed;
-            self.phase = (self.phase + metres * cycles_per_metre(character, self.speed)).rem_euclid(1.0);
+            self.phase =
+                (self.phase + metres * cycles_per_metre(character, self.speed)).rem_euclid(1.0);
         }
         self.pos = pos;
         self.at_ms = now_ms;
@@ -73,8 +74,15 @@ impl Gaits {
         let mut seen = BTreeSet::new();
         for a in actors {
             seen.insert(a.id);
-            let character = if a.look.female { Character::Woman } else { Character::Man };
-            let g = self.walks.entry(a.id).or_insert_with(|| Gait::at(a.body.pos, now_ms));
+            let character = if a.look.female {
+                Character::Woman
+            } else {
+                Character::Man
+            };
+            let g = self
+                .walks
+                .entry(a.id)
+                .or_insert_with(|| Gait::at(a.body.pos, now_ms));
             g.step(character, a.body.pos, now_ms);
             g.air = (a.body.z / AIR_FULL).clamp(0.0, 1.0);
         }

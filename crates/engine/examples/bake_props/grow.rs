@@ -23,7 +23,12 @@ pub(crate) fn make(name: &str, layers: &mut Layers) -> Option<Result<Model>> {
         None => (name, false),
     };
     let (species, variant) = name.split_once('-')?;
-    Some(tree::tree(tree::Species::named(species)?, variant.parse().ok()?, far, layers))
+    Some(tree::tree(
+        tree::Species::named(species)?,
+        variant.parse().ok()?,
+        far,
+        layers,
+    ))
 }
 
 /// SplitMix64: the same seed paints and grows the same bytes on every
@@ -113,10 +118,15 @@ impl WoodLayers {
 /// from the last, so the wood never twists.
 pub(crate) fn tube(out: &mut Model, rings: &[(Vec3, f32)], sides: usize, layer: u8) -> Result<()> {
     let tangent = |i: usize| {
-        let (a, b) = (rings[i.saturating_sub(1)].0, rings[(i + 1).min(rings.len() - 1)].0);
+        let (a, b) = (
+            rings[i.saturating_sub(1)].0,
+            rings[(i + 1).min(rings.len() - 1)].0,
+        );
         (b - a).normalize_or(Vec3::Y)
     };
-    let around = (std::f32::consts::TAU * rings[0].1 / BARK_TILE).round().max(1.0);
+    let around = (std::f32::consts::TAU * rings[0].1 / BARK_TILE)
+        .round()
+        .max(1.0);
     let mut normal = tangent(0).any_orthonormal_vector();
     let mut along = 0.0;
     let base = u16::try_from(out.vertices.len())?;
@@ -152,7 +162,14 @@ pub(crate) fn tube(out: &mut Model, rings: &[(Vec3, f32)], sides: usize, layer: 
 }
 
 /// The cut end of wood at `centre`, facing `facing`, as a fan.
-fn cap(out: &mut Model, centre: Vec3, radius: f32, facing: Vec3, sides: usize, layer: u8) -> Result<()> {
+fn cap(
+    out: &mut Model,
+    centre: Vec3,
+    radius: f32,
+    facing: Vec3,
+    sides: usize,
+    layer: u8,
+) -> Result<()> {
     let (u, v) = facing.any_orthonormal_pair();
     let base = u16::try_from(out.vertices.len())?;
     let vertex = |p: Vec3, uv: [f32; 2]| Vertex {
@@ -167,9 +184,13 @@ fn cap(out: &mut Model, centre: Vec3, radius: f32, facing: Vec3, sides: usize, l
     for j in 0..sides {
         let a = j as f32 / sides as f32 * std::f32::consts::TAU;
         let (s, c) = a.sin_cos();
-        out.vertices.push(vertex(centre + (u * c + v * s) * radius, [0.5 + 0.48 * c, 0.5 + 0.48 * s]));
+        out.vertices.push(vertex(
+            centre + (u * c + v * s) * radius,
+            [0.5 + 0.48 * c, 0.5 + 0.48 * s],
+        ));
         let next = (j + 1) % sides;
-        out.indices.extend([base, base + 1 + j as u16, base + 1 + next as u16]);
+        out.indices
+            .extend([base, base + 1 + j as u16, base + 1 + next as u16]);
     }
     Ok(())
 }
@@ -240,7 +261,10 @@ mod tests {
         let (root, mid, top) = (row(LAYER - 4), row(LAYER / 2), row(LAYER / 16));
         assert!(root > 0.3 && root > mid && mid > top, "{root} {mid} {top}");
         let opaque = (0..LAYER).map(row).sum::<f32>() / LAYER as f32;
-        assert!((0.05..0.5).contains(&opaque), "{opaque} of the card is blade");
+        assert!(
+            (0.05..0.5).contains(&opaque),
+            "{opaque} of the card is blade"
+        );
     }
 
     #[test]
@@ -256,9 +280,16 @@ mod tests {
                 assert!(n.dot(off_axis) > 0.0, "bark at {p} faces {n}");
                 assert!(n.x.abs() < 0.2, "bark at {p} faces {n}, along the log");
             } else {
-                assert!(n.x.abs() > 0.99 && n.x.signum() == p.x.signum(), "an end at {p} faces {n}");
+                assert!(
+                    n.x.abs() > 0.99 && n.x.signum() == p.x.signum(),
+                    "an end at {p} faces {n}"
+                );
             }
         }
-        assert!(log.indices.len() / 3 < 120, "{} triangles", log.indices.len() / 3);
+        assert!(
+            log.indices.len() / 3 < 120,
+            "{} triangles",
+            log.indices.len() / 3
+        );
     }
 }

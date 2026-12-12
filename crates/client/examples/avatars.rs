@@ -15,7 +15,11 @@ use game::{Build, Look, Style};
 const SHOT: [u32; 2] = [200, 300];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let out = PathBuf::from(std::env::args().nth(1).ok_or("usage: avatars <out.png> [yaw]")?);
+    let out = PathBuf::from(
+        std::env::args()
+            .nth(1)
+            .ok_or("usage: avatars <out.png> [yaw]")?,
+    );
     let yaw: f32 = std::env::args().nth(2).map_or(Ok(0.0), |y| y.parse())?;
     let mut off = Offscreen::new(SHOT)?;
     let cols = Style::ALL.len() as u32;
@@ -36,7 +40,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 top: (n * 3) % 10,
                 bottom: (n * 7 + 1) % 10,
             };
-            let (camera, frame) = draw::portrait(look, yaw, &mut Gaits::default(), 0.0, off.aspect());
+            let (camera, frame) =
+                draw::portrait(look, yaw, &mut Gaits::default(), 0.0, off.aspect());
             let rgba = off.render(&camera, &frame.scene(0.0));
             for y in 0..SHOT[1] {
                 let src = (y * SHOT[0] * 4) as usize;

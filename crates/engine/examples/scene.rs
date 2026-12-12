@@ -9,7 +9,9 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_6, PI};
 use std::path::{Path, PathBuf};
 
 use engine::figure::{Character, Figure, Hands, Outfit, Paint, Pose};
-use engine::{Environment, Grade, Instance, Offscreen, OrbitCamera, SceneDraw, Shape, Wedge, write_png};
+use engine::{
+    Environment, Grade, Instance, Offscreen, OrbitCamera, SceneDraw, Shape, Wedge, write_png,
+};
 use glam::Vec3;
 
 const SIZE: [u32; 2] = [960, 600];
@@ -17,12 +19,17 @@ const SIZE: [u32; 2] = [960, 600];
 const CLOSE_UP: [u32; 2] = [1920, 1200];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let (flags, paths): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|a| a.starts_with("--"));
+    let (flags, paths): (Vec<String>, Vec<String>) =
+        std::env::args().skip(1).partition(|a| a.starts_with("--"));
     let out = paths
         .first()
         .map_or_else(|| PathBuf::from("target/engine-scene.png"), PathBuf::from);
     let env = Environment {
-        grade: if flags.iter().any(|f| f == "--cinematic") { Grade::CINEMATIC } else { Grade::NONE },
+        grade: if flags.iter().any(|f| f == "--cinematic") {
+            Grade::CINEMATIC
+        } else {
+            Grade::NONE
+        },
         ..Environment::default()
     };
 
@@ -60,7 +67,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             outfit: Outfit::Peasant,
             feet: seeker.0,
             yaw: seeker.1,
-            paint: Paint { top: [0.9, 0.2, 0.18], ..Paint::default() },
+            paint: Paint {
+                top: [0.9, 0.2, 0.18],
+                ..Paint::default()
+            },
             pose: Pose::default(),
             scale: 1.0,
         },
@@ -69,7 +79,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             outfit: Outfit::Ranger,
             feet: Vec3::new(2.4, 0.0, 0.2),
             yaw: FRAC_PI_2,
-            paint: Paint { top: [0.25, 0.45, 0.95], ..Paint::default() },
+            paint: Paint {
+                top: [0.25, 0.45, 0.95],
+                ..Paint::default()
+            },
             pose: moving(0.25, 4.0),
             scale: 1.0,
         },
@@ -78,7 +91,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             outfit: Outfit::Bare,
             feet: Vec3::new(-0.8, 0.0, 2.5),
             yaw: PI,
-            paint: Paint { top: [0.95, 0.8, 0.2], ..Paint::default() },
+            paint: Paint {
+                top: [0.95, 0.8, 0.2],
+                ..Paint::default()
+            },
             pose: moving(0.6, 0.6),
             scale: 1.0,
         },
@@ -102,7 +118,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             instances: &instances,
             models: &[],
             figures: &figures,
-            wedges: &wedges, veils: &[],
+            wedges: &wedges,
+            veils: &[],
             lights: &[],
             env,
             seconds: 0.0,
@@ -150,7 +167,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         outfit,
                         feet: Vec3::new(2.0 - i as f32, 0.0, z),
                         yaw: -FRAC_PI_2 + 0.5 + turn,
-                        paint: Paint { top: color, ..Paint::default() },
+                        paint: Paint {
+                            top: color,
+                            ..Paint::default()
+                        },
                         pose,
                         scale: 1.0,
                     })
@@ -162,7 +182,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     instances: &[],
                     models: &[],
                     figures: &lineup,
-                    wedges: &[], veils: &[],
+                    wedges: &[],
+                    veils: &[],
                     lights: &[],
                     env,
                     seconds: 0.0,
@@ -184,7 +205,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 outfit: Outfit::Bare,
                 feet: Vec3::new(3.0 - 2.0 * i as f32, 0.0, 1.5 - 1.6 * row as f32),
                 yaw: -FRAC_PI_2 + 0.5,
-                paint: Paint { top: [0.8, 0.8, 0.8], ..Paint::default() },
+                paint: Paint {
+                    top: [0.8, 0.8, 0.8],
+                    ..Paint::default()
+                },
                 pose,
                 scale: 1.0,
             })
@@ -200,7 +224,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             instances: &[],
             models: &[],
             figures: &herd,
-            wedges: &[], veils: &[],
+            wedges: &[],
+            veils: &[],
             lights: &[],
             env,
             seconds: 0.0,

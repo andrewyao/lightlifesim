@@ -241,13 +241,11 @@ impl Footprint {
                     center + d.normalize_or_zero() * radius
                 }
             }
-            Footprint::Segment { a, b, radius } => {
-                Footprint::Circle {
-                    center: nearest_on(a, b, p),
-                    radius,
-                }
-                .closest(p)
+            Footprint::Segment { a, b, radius } => Footprint::Circle {
+                center: nearest_on(a, b, p),
+                radius,
             }
+            .closest(p),
         }
     }
 

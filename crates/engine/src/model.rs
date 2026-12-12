@@ -196,7 +196,10 @@ impl Model {
     /// Whether it is small ground cover, whose shadow is lost at a
     /// distance.
     pub fn underfoot(self) -> bool {
-        matches!(self, Model::Grass | Model::Mushroom | Model::Fern | Model::Clover | Model::Plant)
+        matches!(
+            self,
+            Model::Grass | Model::Mushroom | Model::Fern | Model::Clover | Model::Plant
+        )
     }
 
     /// How tall it stands, at scale 1, in metres.
@@ -282,7 +285,10 @@ impl Placed {
     pub(crate) fn bound(&self) -> (Vec3, f32) {
         let (lo, hi) = self.model.bounds();
         let centre = self.matrix().transform_point3((lo + hi) / 2.0);
-        (centre, (hi - lo).length() / 2.0 * self.scale.abs().max_element() + WIND_REACH)
+        (
+            centre,
+            (hi - lo).length() / 2.0 * self.scale.abs().max_element() + WIND_REACH,
+        )
     }
 }
 
@@ -356,7 +362,8 @@ impl Library {
             v.extra[0] += layers;
             v
         }));
-        self.indices.extend(more.indices.into_iter().map(|i| i + vertices));
+        self.indices
+            .extend(more.indices.into_iter().map(|i| i + vertices));
         self.models.extend(more.models.into_iter().map(|m| Mesh {
             first: m.first + indices,
             ..m
@@ -496,10 +503,17 @@ mod tests {
                 // Its leaves stay off the ground: a broadleaf's well above
                 // it, a spruce's boughs sweeping down nearly to it.
                 let lowest = if s == TreeKind::Spruce { 0.0 } else { 1.5 };
-                assert!(tree.crown().0.y > lowest, "{tree:?}'s leaves reach {}", tree.crown().0.y);
+                assert!(
+                    tree.crown().0.y > lowest,
+                    "{tree:?}'s leaves reach {}",
+                    tree.crown().0.y
+                );
             }
         }
-        assert_eq!(Model::tree(TreeKind::Birch, TreeKind::VARIANTS), Model::Tree(TreeKind::Birch, 0));
+        assert_eq!(
+            Model::tree(TreeKind::Birch, TreeKind::VARIANTS),
+            Model::Tree(TreeKind::Birch, 0)
+        );
         // A rock is all crown.
         assert!(Model::RockA.height() < 3.0);
         assert!(Model::RockA.crown().0.y < 0.0);
@@ -511,10 +525,23 @@ mod tests {
             for n in 0..TreeKind::VARIANTS {
                 let (near, far) = (Model::tree(s, n), Model::tree(s, n).far());
                 assert_eq!(far, Model::FarTree(s, n));
-                assert!((far.height() - near.height()).abs() < 1.0, "{far:?} stands {} to {}", far.height(), near.height());
+                assert!(
+                    (far.height() - near.height()).abs() < 1.0,
+                    "{far:?} stands {} to {}",
+                    far.height(),
+                    near.height()
+                );
                 let (a, b) = (near.bounds(), far.bounds());
-                assert!(a.0.distance(b.0) < 1.5 && a.1.distance(b.1) < 1.5, "{far:?} fills {b:?}, {near:?} {a:?}");
-                assert!(far.mesh().count * 3 < near.mesh().count, "{far:?}: {} of {}", far.mesh().count, near.mesh().count);
+                assert!(
+                    a.0.distance(b.0) < 1.5 && a.1.distance(b.1) < 1.5,
+                    "{far:?} fills {b:?}, {near:?} {a:?}"
+                );
+                assert!(
+                    far.mesh().count * 3 < near.mesh().count,
+                    "{far:?}: {} of {}",
+                    far.mesh().count,
+                    near.mesh().count
+                );
             }
         }
     }
@@ -532,9 +559,19 @@ mod tests {
             );
         }
         // What cuts or fires reaches well ahead of the hand.
-        for w in [Weapon::Sword, Weapon::Katana, Weapon::Pistol, Weapon::Railgun] {
+        for w in [
+            Weapon::Sword,
+            Weapon::Katana,
+            Weapon::Pistol,
+            Weapon::Railgun,
+        ] {
             let (lo, hi) = Model::Weapon(w).bounds();
-            assert!(hi.x > -lo.x * 2.0, "{w:?} reaches {} ahead, {} behind", hi.x, -lo.x);
+            assert!(
+                hi.x > -lo.x * 2.0,
+                "{w:?} reaches {} ahead, {} behind",
+                hi.x,
+                -lo.x
+            );
         }
     }
 
@@ -542,7 +579,10 @@ mod tests {
     fn a_truncated_or_corrupt_asset_is_an_error_not_a_panic() {
         for (asset, models) in [(PROPS, Model::SCENERY.len()), (WEAPONS, Weapon::ALL.len())] {
             for cut in [0, 3, 8, 11, 100, asset.len() / 2, asset.len() - 1] {
-                assert!(Library::parse(&asset[..cut], models).is_err(), "cut at {cut}");
+                assert!(
+                    Library::parse(&asset[..cut], models).is_err(),
+                    "cut at {cut}"
+                );
             }
             let mut bad = asset.to_vec();
             bad[0] = b'X';

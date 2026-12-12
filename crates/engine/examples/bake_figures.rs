@@ -69,10 +69,46 @@ const ATLAS: u32 = 2048;
 /// materials give it, the folder it is in, and whether the shader tints it.
 /// "skin" is the body's own, from `BODIES`.
 const TEXTURES: [(&str, &str, Region, Tint); 4] = [
-    ("skin", "", Region { at: [0, 0], size: [1536, 1536], tiles: 1 }, Tint::Each),
-    ("T_Hair_1_BaseColor.png", HAIR_DIR, Region { at: [1536, 0], size: [512, 512], tiles: 2 }, Tint::Luma),
-    ("T_Hair_2_BaseColor.png", HAIR_DIR, Region { at: [1536, 512], size: [512, 512], tiles: 2 }, Tint::Luma),
-    ("T_Eye_Brown.png", "Base Characters/Godot - UE", Region { at: [1536, 1024], size: [512, 512], tiles: 2 }, Tint::None),
+    (
+        "skin",
+        "",
+        Region {
+            at: [0, 0],
+            size: [1536, 1536],
+            tiles: 1,
+        },
+        Tint::Each,
+    ),
+    (
+        "T_Hair_1_BaseColor.png",
+        HAIR_DIR,
+        Region {
+            at: [1536, 0],
+            size: [512, 512],
+            tiles: 2,
+        },
+        Tint::Luma,
+    ),
+    (
+        "T_Hair_2_BaseColor.png",
+        HAIR_DIR,
+        Region {
+            at: [1536, 512],
+            size: [512, 512],
+            tiles: 2,
+        },
+        Tint::Luma,
+    ),
+    (
+        "T_Eye_Brown.png",
+        "Base Characters/Godot - UE",
+        Region {
+            at: [1536, 1024],
+            size: [512, 512],
+            tiles: 2,
+        },
+        Tint::None,
+    ),
 ];
 
 /// How a texture is made ready for the shader's tint.
@@ -153,7 +189,10 @@ fn main() -> Result<()> {
             prepare(&mut texture, tint);
             for y in 0..region.tiles {
                 for x in 0..region.tiles {
-                    atlas.paste(&texture, [region.at[0] + x * tile[0], region.at[1] + y * tile[1]]);
+                    atlas.paste(
+                        &texture,
+                        [region.at[0] + x * tile[0], region.at[1] + y * tile[1]],
+                    );
                 }
             }
         }
@@ -190,8 +229,22 @@ fn main() -> Result<()> {
             verts.len(),
             indices.len() / 3,
         );
-        for name in ["pelvis", "spine_03", "neck_01", "upperarm_l", "lowerarm_l", "hand_l", "thigh_l", "calf_l", "foot_l"] {
-            let at = own.inverse_bind[own.joint(name)?].inverse().w_axis.truncate() * own_scale;
+        for name in [
+            "pelvis",
+            "spine_03",
+            "neck_01",
+            "upperarm_l",
+            "lowerarm_l",
+            "hand_l",
+            "thigh_l",
+            "calf_l",
+            "foot_l",
+        ] {
+            let at = own.inverse_bind[own.joint(name)?]
+                .inverse()
+                .w_axis
+                .truncate()
+                * own_scale;
             println!("  {name:<10} {:>6.3} {:>6.3} {:>6.3}", at.x, at.y, at.z);
         }
         let image = atlas.png()?;
@@ -234,7 +287,11 @@ fn region(name: &str) -> Result<Region> {
 fn tagged(doc: &Gltf, code: u8) -> Result<Vec<(Primitive<'_>, Region, u8)>> {
     let mut out = Vec::new();
     for node in doc.nodes().filter(|n| n.skin().is_some()) {
-        for prim in node.mesh().ok_or("a skinned node with no mesh")?.primitives() {
+        for prim in node
+            .mesh()
+            .ok_or("a skinned node with no mesh")?
+            .primitives()
+        {
             out.push((prim.clone(), region(&texture_name(&prim)?)?, code));
         }
     }
@@ -245,7 +302,10 @@ fn tagged(doc: &Gltf, code: u8) -> Result<Vec<(Primitive<'_>, Region, u8)>> {
 /// body's own, which the kit gives in its dark tone.
 fn texture_name(prim: &Primitive<'_>) -> Result<String> {
     let material = prim.material();
-    if material.name().is_some_and(|n| n.starts_with("MI_Superhero")) {
+    if material
+        .name()
+        .is_some_and(|n| n.starts_with("MI_Superhero"))
+    {
         return Ok("skin".into());
     }
     let image = material
@@ -846,7 +906,10 @@ fn read_mesh(
         let tiles = region.tiles as f32;
         if lo < 0.0 || hi > tiles {
             let what = prim.material().name().unwrap_or("?").to_string();
-            return Err(format!("{what}: texture coordinates from {lo} to {hi}, outside [0, {tiles}]").into());
+            return Err(format!(
+                "{what}: texture coordinates from {lo} to {hi}, outside [0, {tiles}]"
+            )
+            .into());
         }
         let place = |[u, v]: [f32; 2]| {
             let s = ATLAS as f32;

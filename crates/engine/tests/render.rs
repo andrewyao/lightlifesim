@@ -68,7 +68,11 @@ fn a_wedge_tints_the_ground_it_opens_toward_and_nothing_behind() {
 fn a_veil_tints_what_lies_behind_it_from_either_side_without_hiding_it() {
     let mut off = Offscreen::new(SIZE).unwrap();
     let veil = Veil {
-        corners: [Vec3::new(-2.0, -1.0, 0.0), Vec3::new(2.0, -1.0, 0.0), Vec3::new(0.0, 3.0, 0.0)],
+        corners: [
+            Vec3::new(-2.0, -1.0, 0.0),
+            Vec3::new(2.0, -1.0, 0.0),
+            Vec3::new(0.0, 3.0, 0.0),
+        ],
         color: [1.0, 0.0, 0.0, 0.5],
     };
     for side in [1.0f32, -1.0] {
@@ -91,7 +95,12 @@ fn a_veil_tints_what_lies_behind_it_from_either_side_without_hiding_it() {
         let ground = Vec3::new(0.0, 0.0, 2.0 * side);
         let [r, g, _] = pixel(&with, &view, ground);
         let [r0, g0, _] = pixel(&without, &view, ground);
-        assert!(r > r0 && g > 0 && g < g0 + 1, "grass tinted red, still showing: {:?} from {:?}", [r, g], [r0, g0]);
+        assert!(
+            r > r0 && g > 0 && g < g0 + 1,
+            "grass tinted red, still showing: {:?} from {:?}",
+            [r, g],
+            [r0, g0]
+        );
         let aside = Vec3::new(4.0, 0.0, 2.0 * side);
         assert_eq!(pixel(&with, &view, aside), pixel(&without, &view, aside));
     }
@@ -188,7 +197,10 @@ fn a_figure_wears_its_paint_shows_skin_below_its_shorts_and_shades_the_ground_be
         paint: Paint {
             top: BLUE,
             bottom: [0.9, 0.1, 0.1],
-            cut: Cut { leg: 0.5, ..Cut::default() },
+            cut: Cut {
+                leg: 0.5,
+                ..Cut::default()
+            },
             ..Paint::default()
         },
         pose: Pose::default(),
@@ -201,7 +213,8 @@ fn a_figure_wears_its_paint_shows_skin_below_its_shorts_and_shades_the_ground_be
                 instances: &[],
                 models: &[],
                 figures,
-                wedges: &[], veils: &[],
+                wedges: &[],
+                veils: &[],
                 lights: &[],
                 env: Environment::default(),
                 seconds: 0.0,
@@ -219,11 +232,19 @@ fn a_figure_wears_its_paint_shows_skin_below_its_shorts_and_shades_the_ground_be
     let shins: Vec<[u8; 3]> = (-20..20)
         .map(|i| Vec3::new(i as f32 * 0.01, 0.2, 0.0))
         .map(|p| (pixel(&with, &view, p), pixel(&without, &view, p)))
-        .filter(|(w, o)| w.iter().zip(o).map(|(&a, &b)| a.abs_diff(b) as u32).sum::<u32>() > 40)
+        .filter(|(w, o)| {
+            w.iter()
+                .zip(o)
+                .map(|(&a, &b)| a.abs_diff(b) as u32)
+                .sum::<u32>()
+                > 40
+        })
         .map(|(w, _)| w)
         .collect();
     assert!(
-        shins.iter().any(|&[r, g, b]| r > 150 && u32::from(g) * 4 > u32::from(r) * 3 && u32::from(b) * 2 > u32::from(r)),
+        shins.iter().any(|&[r, g, b]| r > 150
+            && u32::from(g) * 4 > u32::from(r) * 3
+            && u32::from(b) * 2 > u32::from(r)),
         "bare shins: {shins:?}"
     );
     // The default sun is (0.45, 1, 0.3): the body's shadow falls toward -x, -z.
@@ -287,7 +308,10 @@ fn figures_wholly_past_the_fog_are_left_out() {
                     outfit: Outfit::Bare,
                     feet: eye + up.normalize() * far,
                     yaw: 0.0,
-                    paint: Paint { top: BLUE, ..Paint::default() },
+                    paint: Paint {
+                        top: BLUE,
+                        ..Paint::default()
+                    },
                     pose: Pose::default(),
                     scale: 1.0,
                 }
@@ -301,7 +325,8 @@ fn figures_wholly_past_the_fog_are_left_out() {
                 instances: &[],
                 models: &[],
                 figures,
-                wedges: &[], veils: &[],
+                wedges: &[],
+                veils: &[],
                 lights: &[],
                 env: Environment::default(),
                 seconds: 0.0,
@@ -379,7 +404,8 @@ fn a_tower_past_the_fog_still_throws_its_shadow_back_into_view() {
                 instances,
                 models: &[],
                 figures: &[],
-                wedges: &[], veils: &[],
+                wedges: &[],
+                veils: &[],
                 lights: &[],
                 env,
                 seconds: 0.0,
@@ -506,7 +532,8 @@ fn a_shadow_lands_a_hundred_metres_out_on_a_large_map() {
                 instances,
                 models: &[],
                 figures: &[],
-                wedges: &[], veils: &[],
+                wedges: &[],
+                veils: &[],
                 lights: &[],
                 env,
                 seconds: 0.0,
@@ -547,7 +574,8 @@ fn a_grade_recolours_the_scene_alike_through_either_target() {
                 instances: &[block],
                 models: &[],
                 figures: &[],
-                wedges: &[], veils: &[],
+                wedges: &[],
+                veils: &[],
                 lights: &[],
                 env: Environment {
                     grade,
@@ -623,7 +651,12 @@ fn ground_seen_between_a_trees_leaves_is_sunlit_from_where_the_sun_is() {
     };
     let pine = Placed {
         tint: [0.26, 0.42, 0.24],
-        ..Placed::new(Model::tree(engine::model::TreeKind::Spruce, 1), Vec3::ZERO, 0.0, Vec3::ONE)
+        ..Placed::new(
+            Model::tree(engine::model::TreeKind::Spruce, 1),
+            Vec3::ZERO,
+            0.0,
+            Vec3::ONE,
+        )
     };
     let mut draw = |models: &[Placed]| {
         off.render(
@@ -632,7 +665,8 @@ fn ground_seen_between_a_trees_leaves_is_sunlit_from_where_the_sun_is() {
                 instances: &[],
                 models,
                 figures: &[],
-                wedges: &[], veils: &[],
+                wedges: &[],
+                veils: &[],
                 lights: &[],
                 env,
                 seconds: 0.0,
@@ -722,7 +756,10 @@ fn a_ridge_is_lit_on_the_side_toward_the_sun_and_shadows_the_land_behind_it() {
     // The default sun, (0.45, 1, 0.3), stands to the east.
     let east = pixel(&with, &view, Vec3::new(5.0, 8.0, 0.0));
     let west = pixel(&with, &view, Vec3::new(-2.0, 8.0, 0.0));
-    assert!(lum(east) * 2 > lum(west) * 3, "east slope {east:?}, west face {west:?}");
+    assert!(
+        lum(east) * 2 > lum(west) * 3,
+        "east slope {east:?}, west face {west:?}"
+    );
     // The top, 15 m over the land, throws its shadow 6.75 m west: past the
     // face's foot.
     let behind = Vec3::new(-5.5, 1.0, 0.0);
@@ -733,7 +770,11 @@ fn a_ridge_is_lit_on_the_side_toward_the_sun_and_shadows_the_land_behind_it() {
     );
     // Past the shadow's end, and away east, the land is lit alike.
     for open in [Vec3::new(-9.5, 1.0, 0.0), Vec3::new(14.0, 1.0, 0.0)] {
-        assert_eq!(pixel(&with, &view, open), pixel(&bare, &view, open), "{open}");
+        assert_eq!(
+            pixel(&with, &view, open),
+            pixel(&bare, &view, open),
+            "{open}"
+        );
     }
 
     off.drop_terrain(7);
@@ -756,7 +797,10 @@ fn a_packed_body_is_drawn_once_loaded_and_freed_when_dropped() {
         outfit: Outfit::Bare,
         feet: Vec3::ZERO,
         yaw: 0.0,
-        paint: Paint { top: BLUE, ..Paint::default() },
+        paint: Paint {
+            top: BLUE,
+            ..Paint::default()
+        },
         pose: Pose::default(),
         scale,
     };
@@ -767,7 +811,8 @@ fn a_packed_body_is_drawn_once_loaded_and_freed_when_dropped() {
                 instances: &[],
                 models: &[],
                 figures,
-                wedges: &[], veils: &[],
+                wedges: &[],
+                veils: &[],
                 lights: &[],
                 env: Environment::default(),
                 seconds: 0.0,
@@ -778,22 +823,40 @@ fn a_packed_body_is_drawn_once_loaded_and_freed_when_dropped() {
     let empty = draw(&mut off, &[]);
     let before = off.bodies();
     assert!(!figure::loaded(Character::Spider));
-    assert_eq!(changed(&draw(&mut off, &[spider(1.0)]), &empty), 0, "not drawn before it loads");
+    assert_eq!(
+        changed(&draw(&mut off, &[spider(1.0)]), &empty),
+        0,
+        "not drawn before it loads"
+    );
 
-    let pack = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/packs/spider-cave.bin")).unwrap();
+    let pack = std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/assets/packs/spider-cave.bin"
+    ))
+    .unwrap();
     assert_eq!(off.load_pack(&pack).unwrap(), vec![Character::Spider]);
     assert!(figure::loaded(Character::Spider));
     assert_eq!(off.bodies(), before + 1);
     let small = changed(&draw(&mut off, &[spider(1.0)]), &empty);
     let big = changed(&draw(&mut off, &[spider(1.8)]), &empty);
     assert!(small > 100, "a spider covers {small} pixels");
-    assert!(big > small * 2, "scaled up it covers more: {big} vs {small}");
+    assert!(
+        big > small * 2,
+        "scaled up it covers more: {big} vs {small}"
+    );
 
     off.drop_pack(&[Character::Spider]);
     assert!(!figure::loaded(Character::Spider));
     assert_eq!(off.bodies(), before);
-    assert_eq!(changed(&draw(&mut off, &[spider(1.0)]), &empty), 0, "gone once dropped");
-    assert!(off.load_pack(&pack[..pack.len() / 2]).is_err(), "a cut pack is refused");
+    assert_eq!(
+        changed(&draw(&mut off, &[spider(1.0)]), &empty),
+        0,
+        "gone once dropped"
+    );
+    assert!(
+        off.load_pack(&pack[..pack.len() / 2]).is_err(),
+        "a cut pack is refused"
+    );
     assert!(!figure::loaded(Character::Spider));
 }
 
@@ -827,11 +890,22 @@ fn a_road_is_painted_into_the_land_as_earth_between_grass() {
 
     let xs = [-8.0, -4.0, 0.0, 4.0, 8.0];
     let at = |x: f32, z: f32| pixel(&rgba, &view, Vec3::new(x, 1.0, z));
-    let tracks = xs.iter().flat_map(|&x| [at(x, -1.1), at(x, 1.1)]).filter(|&c| earthy(c)).count();
-    assert!(tracks >= 9, "{tracks} of 10 points in the wheel tracks are earth");
+    let tracks = xs
+        .iter()
+        .flat_map(|&x| [at(x, -1.1), at(x, 1.1)])
+        .filter(|&c| earthy(c))
+        .count();
+    assert!(
+        tracks >= 9,
+        "{tracks} of 10 points in the wheel tracks are earth"
+    );
     for x in xs {
         for z in [-5.0, 5.0] {
-            assert!(!earthy(at(x, z)), "({x}, {z}) off the road is grass: {:?}", at(x, z));
+            assert!(
+                !earthy(at(x, z)),
+                "({x}, {z}) off the road is grass: {:?}",
+                at(x, z)
+            );
         }
     }
 
@@ -862,7 +936,13 @@ fn fallen_leaves_strew_the_land_only_where_it_has_them() {
     };
     off.set_terrain(1, &meadow(Vec::new()));
     let bare = leafy(&render(&mut off, &view, &[], &[]));
-    off.set_terrain(1, &Terrain { litter: 1.0, ..meadow(Vec::new()) });
+    off.set_terrain(
+        1,
+        &Terrain {
+            litter: 1.0,
+            ..meadow(Vec::new())
+        },
+    );
     let rgba = render(&mut off, &view, &[], &[]);
     if let Some(dir) = std::env::var_os("LIGHTSEEK_DUMP") {
         engine::write_png(&std::path::Path::new(&dir).join("litter.png"), SIZE, &rgba).unwrap();
@@ -870,7 +950,10 @@ fn fallen_leaves_strew_the_land_only_where_it_has_them() {
     let strewn = leafy(&rgba);
     let all = (SIZE[0] * SIZE[1]) as usize;
     assert_eq!(bare, 0, "bare grass has no leaves");
-    assert!(strewn > all / 50 && strewn < all / 2, "{strewn} of {all} pixels are fallen leaves");
+    assert!(
+        strewn > all / 50 && strewn < all / 2,
+        "{strewn} of {all} pixels are fallen leaves"
+    );
 }
 
 #[test]
@@ -899,7 +982,8 @@ fn the_wind_sways_grass_by_its_tips_and_leaves_its_roots_still() {
                 instances: &[],
                 models: &[clump],
                 figures: &[],
-                wedges: &[], veils: &[],
+                wedges: &[],
+                veils: &[],
                 lights: &[],
                 env,
                 seconds,
@@ -923,5 +1007,8 @@ fn the_wind_sways_grass_by_its_tips_and_leaves_its_roots_still() {
     let (roots, tips) = (moved(0.03), moved(0.3));
     // A root shifts by a fraction of a pixel, flipping only a few edges.
     assert!(tips > 100, "only {tips} pixels move at the tips");
-    assert!(roots * 10 < tips, "{roots} pixels move at the roots, {tips} at the tips");
+    assert!(
+        roots * 10 < tips,
+        "{roots} pixels move at the roots, {tips} at the tips"
+    );
 }

@@ -66,8 +66,10 @@ fn main() -> Result<()> {
             ("flamethrower".to_owned(), flamethrower(&mut palette)?)
         } else {
             let spec = Spec::parse(spec)?;
-            let doc = Gltf::open(&spec.path).map_err(|e| format!("{}: {e}", spec.path.display()))?;
-            let model = read_model(&doc, &spec, &mut palette).map_err(|e| format!("{}: {e}", spec.name))?;
+            let doc =
+                Gltf::open(&spec.path).map_err(|e| format!("{}: {e}", spec.path.display()))?;
+            let model =
+                read_model(&doc, &spec, &mut palette).map_err(|e| format!("{}: {e}", spec.name))?;
             (spec.name.clone(), spec.hold(model))
         };
         let (lo, hi) = model.bounds();
@@ -139,7 +141,9 @@ impl Spec {
     fn parse(spec: &str) -> Result<Spec> {
         let mut parts = spec.split(';');
         let head = parts.next().unwrap_or_default();
-        let (path, name) = head.split_once('=').ok_or("give each model a name: PATH=NAME")?;
+        let (path, name) = head
+            .split_once('=')
+            .ok_or("give each model a name: PATH=NAME")?;
         let mut out = Spec {
             path: PathBuf::from(path),
             name: name.to_owned(),
@@ -152,7 +156,9 @@ impl Spec {
             glow: Vec::new(),
         };
         for option in parts {
-            let (key, value) = option.split_once('=').ok_or_else(|| format!("{option}: not key=value"))?;
+            let (key, value) = option
+                .split_once('=')
+                .ok_or_else(|| format!("{option}: not key=value"))?;
             let list = || value.split(',').map(str::to_owned).collect::<Vec<_>>();
             match key {
                 "fwd" => out.fwd = axis(value)?,
@@ -197,7 +203,11 @@ impl Spec {
         }
         let (lo, hi) = model.bounds();
         let grip = match self.grip {
-            Some([f, u]) => Vec3::new(lo.x + (hi.x - lo.x) * f, lo.y + (hi.y - lo.y) * u, (lo.z + hi.z) / 2.0),
+            Some([f, u]) => Vec3::new(
+                lo.x + (hi.x - lo.x) * f,
+                lo.y + (hi.y - lo.y) * u,
+                (lo.z + hi.z) / 2.0,
+            ),
             None => Vec3::ZERO,
         };
         let scale = self.long.map_or(1.0, |m| m / (hi - lo).max_element());
@@ -239,9 +249,11 @@ struct Model {
 
 impl Model {
     fn bounds(&self) -> (Vec3, Vec3) {
-        self.vertices.iter().fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(lo, hi), v| {
-            (lo.min(v.position), hi.max(v.position))
-        })
+        self.vertices
+            .iter()
+            .fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(lo, hi), v| {
+                (lo.min(v.position), hi.max(v.position))
+            })
     }
 
     fn push(&mut self, position: Vec3, normal: Vec3, cell: u8, material: u8) -> Result<u16> {
@@ -283,7 +295,10 @@ impl Palette {
     /// their zero derivatives pick.
     fn uv(&self, cell: u8) -> [f32; 2] {
         let (x, y) = (u32::from(cell) % CELLS, u32::from(cell) / CELLS);
-        [(x as f32 + 0.5) / CELLS as f32, (y as f32 + 0.5) / CELLS as f32]
+        [
+            (x as f32 + 0.5) / CELLS as f32,
+            (y as f32 + 0.5) / CELLS as f32,
+        ]
     }
 
     fn png(&self) -> Result<Vec<u8>> {
@@ -322,14 +337,18 @@ fn to_srgb(c: f32) -> u8 {
 /// colour.
 fn read_model(doc: &Gltf, spec: &Spec, palette: &mut Palette) -> Result<Model> {
     let bin = doc.blob.as_deref().ok_or("no binary chunk")?;
-    let scene = doc.default_scene().or_else(|| doc.scenes().next()).ok_or("no scene")?;
+    let scene = doc
+        .default_scene()
+        .or_else(|| doc.scenes().next())
+        .ok_or("no scene")?;
     for name in spec.metal.iter().chain(&spec.glow) {
         if !doc.materials().any(|m| m.name() == Some(name)) {
             return Err(format!("no material {name}").into());
         }
     }
     let mut out = Model::default();
-    let mut stack: Vec<(gltf::Node<'_>, Mat4)> = scene.nodes().map(|n| (n, Mat4::IDENTITY)).collect();
+    let mut stack: Vec<(gltf::Node<'_>, Mat4)> =
+        scene.nodes().map(|n| (n, Mat4::IDENTITY)).collect();
     while let Some((node, parent)) = stack.pop() {
         let world = parent * Mat4::from_cols_array_2d(&node.transform().matrix());
         stack.extend(node.children().map(|c| (c, world)));
@@ -337,7 +356,11 @@ fn read_model(doc: &Gltf, spec: &Spec, palette: &mut Palette) -> Result<Model> {
         let turn = world.inverse().transpose();
         for prim in mesh.primitives() {
             let material = prim.material();
-            if material.pbr_metallic_roughness().base_color_texture().is_some() {
+            if material
+                .pbr_metallic_roughness()
+                .base_color_texture()
+                .is_some()
+            {
                 return Err("a textured material: only flat colours bake".into());
             }
             let [r, g, b, _] = material.pbr_metallic_roughness().base_color_factor();
@@ -381,13 +404,21 @@ struct Kit<'a> {
 
 impl Kit<'_> {
     fn paint(&mut self, hex: u32) -> Result<u8> {
-        self.palette.cell([(hex >> 16) as u8, (hex >> 8) as u8, hex as u8])
+        self.palette
+            .cell([(hex >> 16) as u8, (hex >> 8) as u8, hex as u8])
     }
 
     /// A solid of revolution about the line from `at` along unit `axis`:
     /// `profile` lists (distance along, radius), in order along. Where it
     /// turns sharply it creases.
-    fn lathe(&mut self, at: Vec3, axis: Vec3, profile: &[(f32, f32)], hex: u32, material: u8) -> Result<()> {
+    fn lathe(
+        &mut self,
+        at: Vec3,
+        axis: Vec3,
+        profile: &[(f32, f32)],
+        hex: u32,
+        material: u8,
+    ) -> Result<()> {
         const SIDES: u16 = 24;
         let cell = self.paint(hex)?;
         let u = axis.any_orthonormal_vector();
@@ -407,7 +438,12 @@ impl Kit<'_> {
             for k in 0..=SIDES {
                 let a = f32::from(k) / f32::from(SIDES) * TAU;
                 let out = u * a.cos() + v * a.sin();
-                self.model.push(at + axis * p.x + out * p.y, axis * n.x + out * n.y, cell, material)?;
+                self.model.push(
+                    at + axis * p.x + out * p.y,
+                    axis * n.x + out * n.y,
+                    cell,
+                    material,
+                )?;
             }
             Ok(first)
         };
@@ -444,7 +480,15 @@ impl Kit<'_> {
 
     /// The convex outline `shape` (in X and Y, either winding) extruded
     /// `depth` across Z about `z`, its edges bevelled by `bevel`.
-    fn slab(&mut self, shape: &[[f32; 2]], z: f32, depth: f32, bevel: f32, hex: u32, material: u8) -> Result<()> {
+    fn slab(
+        &mut self,
+        shape: &[[f32; 2]],
+        z: f32,
+        depth: f32,
+        bevel: f32,
+        hex: u32,
+        material: u8,
+    ) -> Result<()> {
         let cell = self.paint(hex)?;
         let outer: Vec<Vec2> = shape.iter().map(|&p| Vec2::from(p)).collect();
         let centre = outer.iter().sum::<Vec2>() / outer.len() as f32;
@@ -454,7 +498,11 @@ impl Kit<'_> {
             .map(|i| {
                 let d = outer[(i + 1) % n] - outer[i];
                 let m = Vec2::new(d.y, -d.x).normalize();
-                if m.dot(outer[i] - centre) < 0.0 { -m } else { m }
+                if m.dot(outer[i] - centre) < 0.0 {
+                    -m
+                } else {
+                    m
+                }
             })
             .collect();
         // The outline moved in by `bevel` square to every edge.
@@ -470,9 +518,24 @@ impl Kit<'_> {
         for i in 0..n {
             let j = (i + 1) % n;
             let side = half - bevel;
-            quads.push([at(outer[i], -side), at(outer[j], -side), at(outer[j], side), at(outer[i], side)]);
-            quads.push([at(outer[i], side), at(outer[j], side), at(inner[j], half), at(inner[i], half)]);
-            quads.push([at(outer[i], -side), at(outer[j], -side), at(inner[j], -half), at(inner[i], -half)]);
+            quads.push([
+                at(outer[i], -side),
+                at(outer[j], -side),
+                at(outer[j], side),
+                at(outer[i], side),
+            ]);
+            quads.push([
+                at(outer[i], side),
+                at(outer[j], side),
+                at(inner[j], half),
+                at(inner[i], half),
+            ]);
+            quads.push([
+                at(outer[i], -side),
+                at(outer[j], -side),
+                at(inner[j], -half),
+                at(inner[i], -half),
+            ]);
         }
         let middle = Vec3::new(centre.x, centre.y, z);
         for q in quads {
@@ -531,7 +594,8 @@ impl Kit<'_> {
         let first = self.model.vertices.len();
         let mut normal = (points[1] - points[0]).normalize().any_orthonormal_vector();
         for (i, &p) in points.iter().enumerate() {
-            let along = (points[(i + 1).min(points.len() - 1)] - points[i.saturating_sub(1)]).normalize();
+            let along =
+                (points[(i + 1).min(points.len() - 1)] - points[i.saturating_sub(1)]).normalize();
             // Carried along so the rings don't twist.
             normal = (normal - along * normal.dot(along)).normalize();
             let binormal = along.cross(normal);
@@ -574,12 +638,56 @@ fn flamethrower(palette: &mut Palette) -> Result<Model> {
         palette,
     };
     // The pistol grip the hand closes on, raked back.
-    k.slab(&[[-0.035, -0.1], [0.0, -0.105], [0.03, 0.03], [-0.012, 0.03]], 0.0, 0.032, 0.006, RUBBER, PLAIN)?;
+    k.slab(
+        &[[-0.035, -0.1], [0.0, -0.105], [0.03, 0.03], [-0.012, 0.03]],
+        0.0,
+        0.032,
+        0.006,
+        RUBBER,
+        PLAIN,
+    )?;
     // Trigger guard.
-    k.tube(&[Vec3::new(0.02, 0.025, 0.0), Vec3::new(0.035, -0.03, 0.0), Vec3::new(0.08, -0.03, 0.0), Vec3::new(0.09, 0.025, 0.0)], 0.005, DARK, METAL)?;
+    k.tube(
+        &[
+            Vec3::new(0.02, 0.025, 0.0),
+            Vec3::new(0.035, -0.03, 0.0),
+            Vec3::new(0.08, -0.03, 0.0),
+            Vec3::new(0.09, 0.025, 0.0),
+        ],
+        0.005,
+        DARK,
+        METAL,
+    )?;
     // Receiver and stock.
-    k.slab(&[[-0.16, 0.025], [0.2, 0.025], [0.22, 0.06], [0.2, 0.125], [-0.13, 0.125], [-0.16, 0.095]], 0.0, 0.062, 0.01, PAINT, METAL)?;
-    k.slab(&[[-0.42, -0.03], [-0.38, -0.04], [-0.15, 0.04], [-0.15, 0.11], [-0.42, 0.085]], 0.0, 0.045, 0.008, DARK, PLAIN)?;
+    k.slab(
+        &[
+            [-0.16, 0.025],
+            [0.2, 0.025],
+            [0.22, 0.06],
+            [0.2, 0.125],
+            [-0.13, 0.125],
+            [-0.16, 0.095],
+        ],
+        0.0,
+        0.062,
+        0.01,
+        PAINT,
+        METAL,
+    )?;
+    k.slab(
+        &[
+            [-0.42, -0.03],
+            [-0.38, -0.04],
+            [-0.15, 0.04],
+            [-0.15, 0.11],
+            [-0.42, 0.085],
+        ],
+        0.0,
+        0.045,
+        0.008,
+        DARK,
+        PLAIN,
+    )?;
     // Fuel tank slung under the barrel, capped round, with two bands and a gauge.
     let tank = Vec3::new(0.07, -0.035, 0.0);
     let mut profile = vec![(0.0, 0.0)];
@@ -593,34 +701,127 @@ fn flamethrower(palette: &mut Palette) -> Result<Model> {
     }
     k.lathe(tank, Vec3::X, &profile, BRASS, METAL)?;
     for t in [0.08, 0.27] {
-        k.lathe(tank + Vec3::X * t, Vec3::X, &[(0.0, 0.0), (0.0, 0.059), (0.0, 0.059), (0.018, 0.059), (0.018, 0.059), (0.018, 0.0)], DARK, METAL)?;
+        k.lathe(
+            tank + Vec3::X * t,
+            Vec3::X,
+            &[
+                (0.0, 0.0),
+                (0.0, 0.059),
+                (0.0, 0.059),
+                (0.018, 0.059),
+                (0.018, 0.059),
+                (0.018, 0.0),
+            ],
+            DARK,
+            METAL,
+        )?;
     }
     let gauge = tank + Vec3::new(0.17, 0.0, 0.05);
-    k.lathe(gauge, Vec3::Z, &[(0.0, 0.0), (0.0, 0.02), (0.0, 0.02), (0.014, 0.02), (0.014, 0.02), (0.014, 0.0)], IRON, METAL)?;
-    k.lathe(gauge + Vec3::Z * 0.0135, Vec3::Z, &[(0.0, 0.015), (0.001, 0.015), (0.001, 0.0)], 0xece6d2, PLAIN)?;
+    k.lathe(
+        gauge,
+        Vec3::Z,
+        &[
+            (0.0, 0.0),
+            (0.0, 0.02),
+            (0.0, 0.02),
+            (0.014, 0.02),
+            (0.014, 0.02),
+            (0.014, 0.0),
+        ],
+        IRON,
+        METAL,
+    )?;
+    k.lathe(
+        gauge + Vec3::Z * 0.0135,
+        Vec3::Z,
+        &[(0.0, 0.015), (0.001, 0.015), (0.001, 0.0)],
+        0xece6d2,
+        PLAIN,
+    )?;
     // Feed hose from the tank's front up into the barrel.
-    k.tube(&[tank + Vec3::X * 0.355, Vec3::new(0.46, -0.04, 0.0), Vec3::new(0.49, 0.02, 0.0), Vec3::new(0.47, 0.07, 0.0)], 0.013, RUBBER, PLAIN)?;
+    k.tube(
+        &[
+            tank + Vec3::X * 0.355,
+            Vec3::new(0.46, -0.04, 0.0),
+            Vec3::new(0.49, 0.02, 0.0),
+            Vec3::new(0.47, 0.07, 0.0),
+        ],
+        0.013,
+        RUBBER,
+        PLAIN,
+    )?;
     // Barrel with a finned heat shield, then the flared nozzle.
     let bore = Vec3::new(0.2, 0.075, 0.0);
-    k.lathe(bore, Vec3::X, &[(0.0, 0.0), (0.0, 0.02), (0.0, 0.02), (0.42, 0.02), (0.42, 0.02), (0.42, 0.0)], IRON, METAL)?;
+    k.lathe(
+        bore,
+        Vec3::X,
+        &[
+            (0.0, 0.0),
+            (0.0, 0.02),
+            (0.0, 0.02),
+            (0.42, 0.02),
+            (0.42, 0.02),
+            (0.42, 0.0),
+        ],
+        IRON,
+        METAL,
+    )?;
     let mut fins = vec![(0.03, 0.0), (0.03, 0.028), (0.03, 0.028)];
     for i in 0..10 {
         let t = 0.04 + i as f32 * 0.024;
-        fins.extend([(t, 0.028), (t, 0.036), (t, 0.036), (t + 0.008, 0.036), (t + 0.008, 0.036), (t + 0.008, 0.028), (t + 0.008, 0.028)]);
+        fins.extend([
+            (t, 0.028),
+            (t, 0.036),
+            (t, 0.036),
+            (t + 0.008, 0.036),
+            (t + 0.008, 0.036),
+            (t + 0.008, 0.028),
+            (t + 0.008, 0.028),
+        ]);
     }
     fins.extend([(0.29, 0.028), (0.29, 0.028), (0.29, 0.0)]);
     k.lathe(bore, Vec3::X, &fins, 0x6c6c72, METAL)?;
     k.lathe(
         bore + Vec3::X * 0.4,
         Vec3::X,
-        &[(0.0, 0.0), (0.0, 0.024), (0.0, 0.024), (0.05, 0.03), (0.08, 0.036), (0.08, 0.036), (0.08, 0.026), (0.08, 0.026), (0.06, 0.02), (0.06, 0.0)],
+        &[
+            (0.0, 0.0),
+            (0.0, 0.024),
+            (0.0, 0.024),
+            (0.05, 0.03),
+            (0.08, 0.036),
+            (0.08, 0.036),
+            (0.08, 0.026),
+            (0.08, 0.026),
+            (0.06, 0.02),
+            (0.06, 0.0),
+        ],
         DARK,
         METAL,
     )?;
     // The pilot light under the nozzle, burning.
-    k.tube(&[bore + Vec3::new(0.36, -0.02, 0.0), bore + Vec3::new(0.42, -0.04, 0.0), bore + Vec3::new(0.47, -0.04, 0.0)], 0.006, IRON, METAL)?;
+    k.tube(
+        &[
+            bore + Vec3::new(0.36, -0.02, 0.0),
+            bore + Vec3::new(0.42, -0.04, 0.0),
+            bore + Vec3::new(0.47, -0.04, 0.0),
+        ],
+        0.006,
+        IRON,
+        METAL,
+    )?;
     k.ball(bore + Vec3::new(0.485, -0.04, 0.0), 0.012, 0xff9a2e, GLOW)?;
     // Carry handle over the receiver.
-    k.tube(&[Vec3::new(-0.08, 0.12, 0.0), Vec3::new(-0.06, 0.17, 0.0), Vec3::new(0.08, 0.17, 0.0), Vec3::new(0.1, 0.12, 0.0)], 0.009, DARK, METAL)?;
+    k.tube(
+        &[
+            Vec3::new(-0.08, 0.12, 0.0),
+            Vec3::new(-0.06, 0.17, 0.0),
+            Vec3::new(0.08, 0.17, 0.0),
+            Vec3::new(0.1, 0.12, 0.0),
+        ],
+        0.009,
+        DARK,
+        METAL,
+    )?;
     Ok(k.model)
 }

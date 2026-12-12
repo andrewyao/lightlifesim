@@ -67,17 +67,24 @@ pub fn install(files: Files<&[u8]>) -> Result<Installed, BadAsset> {
 fn parse(files: Files<&[u8]>) -> Result<Loaded, BadAsset> {
     Ok(Loaded {
         figures: Arc::new(Figures::parse(files.figures)?),
-        beasts: Figures::parse_beasts(files.beasts)?.into_iter().map(Arc::new).collect(),
+        beasts: Figures::parse_beasts(files.beasts)?
+            .into_iter()
+            .map(Arc::new)
+            .collect(),
         library: Library::load(files.props, files.weapons)?,
     })
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn loaded() -> &'static Loaded {
-    LOADED.get_or_init(|| parse(EMBEDDED).expect("the embedded assets parse: the figure and model tests check them"))
+    LOADED.get_or_init(|| {
+        parse(EMBEDDED).expect("the embedded assets parse: the figure and model tests check them")
+    })
 }
 
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn loaded() -> &'static Loaded {
-    LOADED.get().expect("`Gpu::from_canvas` takes `Installed`, so nothing draws before `install`")
+    LOADED
+        .get()
+        .expect("`Gpu::from_canvas` takes `Installed`, so nothing draws before `install`")
 }

@@ -93,7 +93,10 @@ impl Offscreen {
     }
 
     /// See `Renderer::load_pack`.
-    pub fn load_pack(&mut self, bytes: &[u8]) -> Result<Vec<crate::figure::Character>, crate::figure::BadAsset> {
+    pub fn load_pack(
+        &mut self,
+        bytes: &[u8],
+    ) -> Result<Vec<crate::figure::Character>, crate::figure::BadAsset> {
         self.renderer.load_pack(&self.device, &self.queue, bytes)
     }
 

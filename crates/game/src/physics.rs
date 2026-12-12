@@ -18,9 +18,18 @@ const DT: f32 = 1.0 / TICK_HZ as f32;
 /// Moves `body` one tick by `input`, sliding along `solids`.
 pub fn step(body: Body, input: &Input, solids: &[Footprint]) -> Body {
     let dir = facing(input.yaw) * input.mv.x + right(input.yaw) * input.mv.y;
-    let pos = slide(body.pos, body.pos + dir * (WALK_SPEED * DT), BODY_RADIUS, solids);
+    let pos = slide(
+        body.pos,
+        body.pos + dir * (WALK_SPEED * DT),
+        BODY_RADIUS,
+        solids,
+    );
     let standing = body.z <= 0.0 && body.vz <= 0.0;
-    let mut vz = if standing && input.jump { JUMP_SPEED } else { body.vz };
+    let mut vz = if standing && input.jump {
+        JUMP_SPEED
+    } else {
+        body.vz
+    };
     let mut z = body.z;
     if !standing || vz > 0.0 {
         vz -= GRAVITY * DT;
@@ -42,7 +51,10 @@ pub fn step(body: Body, input: &Input, solids: &[Footprint]) -> Body {
 /// clear of every solid.
 pub fn slide(from: Vec2, to: Vec2, radius: f32, solids: &[Footprint]) -> Vec2 {
     let reach = from.distance(to) + radius + 0.5;
-    let near: Vec<&Footprint> = solids.iter().filter(|s| s.distance(from) <= reach).collect();
+    let near: Vec<&Footprint> = solids
+        .iter()
+        .filter(|s| s.distance(from) <= reach)
+        .collect();
     let mut p = to;
     for _ in 0..3 {
         let mut moved = false;
