@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{ActorId, ActorState, Input, Look, Member, Tick};
 use crate::place::Place;
+use crate::progress::{Outcome, Progress};
+use crate::scenario::Stat;
 
 pub(crate) const VERSION: u8 = 1;
 /// The largest frame a client may send.
@@ -43,6 +45,19 @@ pub enum WireError {
 pub enum Action {
     /// Go to a place at once. To the bedroom means your own.
     Warp(Place),
+    /// Answer the problem townsperson `npc` brought you with its choice
+    /// `choice`. You must be standing near them.
+    Answer { npc: ActorId, choice: u8 },
+    /// Do what the prop with this index in your place's layout is for.
+    /// You must be standing at it, once each visit.
+    Use(u8),
+}
+
+/// A townsperson in your place who has a problem for you.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Offer {
+    pub npc: ActorId,
+    pub scenario: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -52,6 +67,7 @@ pub(crate) enum ClientMsg {
         name: String,
         look: Look,
         resume: Option<ActorId>,
+        progress: Progress,
     },
     Input(Input),
     Act(Action),
@@ -62,7 +78,10 @@ pub(crate) enum ClientMsg {
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) enum ServerMsg {
     /// First frame on every socket.
-    Welcome { you: ActorId, tick: Tick },
+    Welcome {
+        you: ActorId,
+        tick: Tick,
+    },
     Roster(Vec<Member>),
     /// Every tick. Holds what the recipient can see: the people in the same
     /// place. `ack` is the last `Input::tick` the room consumed for them.
@@ -82,6 +101,20 @@ pub(crate) enum ServerMsg {
     /// Sent instead of a welcome when the hello would start a room past
     /// `rooms::MAX_ROOMS`. The socket closes after it.
     Full,
+    /// Your progress, whenever it changes. The browser keeps it.
+    Progress(Progress),
+    /// Who in your place has a problem for you. Replaces the last list.
+    Offers(Vec<Offer>),
+    /// What your answer did.
+    Answered(Outcome),
+    /// You used the prop with this index, and gained this much.
+    Trained {
+        prop: u8,
+        stat: Stat,
+        gain: i32,
+    },
+    /// You arrived somewhere: a new visit, with every prop fresh.
+    Arrived(Place),
 }
 
 pub(crate) fn encode<T: Serialize>(msg: &T) -> Vec<u8> {
@@ -129,7 +162,10 @@ mod tests {
         assert_eq!(decode_client(&bytes).err(), Some(WireError::Malformed));
         let mut wrong = encode(&input);
         wrong[0] = 99;
-        assert_eq!(decode_client(&wrong).err(), Some(WireError::Version { got: 99 }));
+        assert_eq!(
+            decode_client(&wrong).err(),
+            Some(WireError::Version { got: 99 })
+        );
         assert_eq!(decode_client(&[]).err(), Some(WireError::Malformed));
         let nan = encode(&ClientMsg::Input(Input {
             yaw: f32::NAN,
@@ -146,5 +182,13 @@ mod tests {
         let json = serde_json::to_string(&a).unwrap();
         assert_eq!(json, r#"{"Warp":"Gym"}"#);
         assert_eq!(serde_json::from_str::<Action>(&json).unwrap(), a);
+        let answer: Action = serde_json::from_str(r#"{"Answer":{"npc":3,"choice":1}}"#).unwrap();
+        assert_eq!(
+            answer,
+            Action::Answer {
+                npc: ActorId(3),
+                choice: 1
+            }
+        );
     }
 }

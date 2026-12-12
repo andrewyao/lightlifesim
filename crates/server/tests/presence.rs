@@ -23,7 +23,7 @@ struct Client {
     rep: Replica,
     ws: Ws,
     epoch: Instant,
-    notices: Vec<String>,
+    events: Vec<game::Event>,
 }
 
 impl Client {
@@ -32,7 +32,7 @@ impl Client {
             .await
             .unwrap()
             .0;
-        let hello = Replica::hello(name, Look::default(), None);
+        let hello = Replica::hello(name, Look::default(), None, &game::Progress::default());
         ws.send(binary(&hello)).await.unwrap();
         let welcome = loop {
             match ws.next().await {
@@ -45,7 +45,7 @@ impl Client {
             rep: Replica::new(&welcome).unwrap(),
             ws,
             epoch: Instant::now(),
-            notices: Vec::new(),
+            events: Vec::new(),
         }
     }
 
@@ -63,7 +63,7 @@ impl Client {
                 Some(Ok(Message::Binary(b))) => {
                     let now = self.now();
                     self.rep.receive(&b, now).unwrap();
-                    self.notices.extend(self.rep.take_notices());
+                    self.events.extend(self.rep.take_events());
                 }
                 Some(Ok(_)) => {}
                 other => panic!("socket ended: {other:?}"),
@@ -114,6 +114,6 @@ async fn two_players_meet_at_the_gym_over_real_sockets() {
         c[0].rep.view(c[0].now()).actor(b).is_some() && c[1].rep.view(c[1].now()).actor(a).is_some()
     })
     .await;
-    assert!(ann.notices.iter().any(|n| n == "You arrive at the gym."));
+    assert!(ann.events.contains(&game::Event::Arrived(game::Place::Gym)));
     server.shutdown().await.unwrap();
 }

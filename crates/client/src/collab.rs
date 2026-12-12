@@ -10,7 +10,7 @@
 
 use std::rc::Rc;
 
-use game::{ActorId, Frame, Look, Replica, WireError};
+use game::{ActorId, Frame, Look, Progress, Replica, WireError};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use web_sys::{BinaryType, MessageEvent, WebSocket};
@@ -155,6 +155,9 @@ pub struct Session {
     pub room: String,
     pub name: String,
     pub look: Look,
+    /// What the room last said of your progress, or what this browser
+    /// kept: sent with every hello.
+    pub progress: Progress,
     replica: Option<Replica>,
     resume: Option<ActorId>,
     socket: Option<Socket>,
@@ -163,12 +166,13 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn new(room: String, name: String, look: Look) -> Session {
+    pub fn new(room: String, name: String, look: Look, progress: Progress) -> Session {
         Session {
             resume: load_resume(&room),
             room,
             name,
             look,
+            progress,
             replica: None,
             socket: None,
             attempts: 0,
@@ -195,7 +199,12 @@ impl Session {
     /// Says hello with this browser's name and look.
     pub fn opened(&self) {
         if let Some(s) = &self.socket {
-            s.send(&Replica::hello(&self.name, self.look, self.resume));
+            s.send(&Replica::hello(
+                &self.name,
+                self.look,
+                self.resume,
+                &self.progress,
+            ));
         }
     }
 

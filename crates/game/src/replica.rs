@@ -13,8 +13,10 @@ use std::collections::VecDeque;
 use crate::geom::Vec2;
 use crate::model::{ActorId, ActorState, Body, Input, Look, Member, TICK_HZ, Tick};
 use crate::physics;
-use crate::place::Where;
-use crate::wire::{self, Action, ClientMsg, Frame, ServerMsg, WireError};
+use crate::place::{Place, Where};
+use crate::progress::{self, Outcome, Progress};
+use crate::scenario::{self, Scenario, Stat};
+use crate::wire::{self, Action, ClientMsg, Frame, Offer, ServerMsg, WireError};
 
 const TICK_MS: f64 = 1000.0 / TICK_HZ as f64;
 /// Other actors render this far behind the newest snapshot.
@@ -23,6 +25,15 @@ const KEPT_SNAPSHOTS: usize = 10;
 const MAX_PENDING: usize = 64;
 const CLOCK_SNAP_MS: f64 = 250.0;
 const MAX_QUEUE: usize = 256;
+
+/// Something the room said once, for the HUD to show.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    Notice(String),
+    Arrived(Place),
+    Answered(Outcome),
+    Trained { stat: Stat, gain: i32 },
+}
 
 #[derive(Debug)]
 struct Snap {
@@ -39,9 +50,54 @@ pub struct ViewState<'a> {
     /// Everyone else in your place, interpolated.
     pub others: Vec<ActorState>,
     pub roster: &'a [Member],
+    /// Yours as the room last said, once it has.
+    pub progress: Option<&'a Progress>,
+    /// Who here has a problem for you.
+    pub offers: &'a [Offer],
+    /// The props you used this visit, by index.
+    pub used: &'a [u8],
 }
 
+/// Something within reach that a button would do.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum Nearby {
+    /// A townsperson with a problem for you.
+    Talk {
+        npc: ActorId,
+        scenario: &'static Scenario,
+    },
+    /// A prop that trains a stat, not yet used this visit.
+    Use {
+        prop: u8,
+        stat: Stat,
+        verb: &'static str,
+    },
+}
+
+/// Short of the room's reach, since others are drawn a little behind.
+const TALK_MARGIN: f32 = 0.3;
+
 impl ViewState<'_> {
+    /// What the interact button does here: talk to the nearest townsperson
+    /// with a problem for you, or else use the nearest prop.
+    pub fn nearby(&self) -> Option<Nearby> {
+        let me = self.me?;
+        let talk = self
+            .offers
+            .iter()
+            .filter_map(|o| {
+                let d = self.actor(o.npc)?.body.pos.distance(me.body.pos);
+                let scenario = scenario::by_id(&o.scenario)?;
+                (d <= crate::authority::TALK_REACH - TALK_MARGIN).then_some((d, o.npc, scenario))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, npc, scenario)) = talk {
+            return Some(Nearby::Talk { npc, scenario });
+        }
+        let (prop, stat, verb) = progress::activity_near(&me.at.site(), me.body.pos, self.used)?;
+        Some(Nearby::Use { prop, stat, verb })
+    }
+
     /// Where you are, once the room has placed you.
     pub fn at(&self) -> Option<Where> {
         self.me.map(|m| m.at)
@@ -49,7 +105,10 @@ impl ViewState<'_> {
 
     /// A player's name.
     pub fn name_of(&self, id: ActorId) -> Option<&str> {
-        self.roster.iter().find(|m| m.id == id).map(|m| m.name.as_str())
+        self.roster
+            .iter()
+            .find(|m| m.id == id)
+            .map(|m| m.name.as_str())
     }
 
     pub fn actor(&self, id: ActorId) -> Option<&ActorState> {
@@ -69,17 +128,21 @@ pub struct Replica {
     next_input: u32,
     predicted: Option<(Where, Body)>,
     clock: Option<f64>,
-    notices: Vec<String>,
+    events: Vec<Event>,
     replaced: bool,
+    progress: Option<Progress>,
+    offers: Vec<Offer>,
+    used: Vec<u8>,
 }
 
 impl Replica {
     /// The first frame on every socket.
-    pub fn hello(name: &str, look: Look, resume: Option<ActorId>) -> Frame {
+    pub fn hello(name: &str, look: Look, resume: Option<ActorId>, progress: &Progress) -> Frame {
         wire::frame(&ClientMsg::Hello {
             name: name.to_owned(),
             look,
             resume,
+            progress: progress.clone(),
         })
     }
 
@@ -104,8 +167,11 @@ impl Replica {
             next_input: 1,
             predicted: None,
             clock: None,
-            notices: Vec::new(),
+            events: Vec::new(),
             replaced: false,
+            progress: None,
+            offers: Vec::new(),
+            used: Vec::new(),
         })
     }
 
@@ -122,7 +188,20 @@ impl Replica {
     pub fn receive(&mut self, bytes: &[u8], now_ms: f64) -> Result<(), WireError> {
         match wire::decode_server(bytes)? {
             ServerMsg::Welcome { .. } | ServerMsg::Full => return Err(WireError::Unexpected),
-            ServerMsg::Refused(why) | ServerMsg::Notice(why) => self.push_notice(why),
+            ServerMsg::Refused(why) | ServerMsg::Notice(why) => self.push(Event::Notice(why)),
+            ServerMsg::Progress(p) => self.progress = Some(p),
+            ServerMsg::Offers(o) => self.offers = o,
+            ServerMsg::Arrived(place) => {
+                self.used.clear();
+                self.push(Event::Arrived(place));
+            }
+            ServerMsg::Answered(o) => self.push(Event::Answered(o)),
+            ServerMsg::Trained { prop, stat, gain } => {
+                if !self.used.contains(&prop) {
+                    self.used.push(prop);
+                }
+                self.push(Event::Trained { stat, gain });
+            }
             ServerMsg::Roster(members) => self.roster = members,
             ServerMsg::Snapshot { tick, ack, actors } => {
                 self.observe_clock(tick, now_ms);
@@ -137,18 +216,27 @@ impl Replica {
         Ok(())
     }
 
-    fn push_notice(&mut self, text: String) {
-        if self.notices.len() < MAX_QUEUE {
-            self.notices.push(text);
+    fn push(&mut self, e: Event) {
+        if self.events.len() < MAX_QUEUE {
+            self.events.push(e);
         }
     }
 
-    pub fn take_notices(&mut self) -> Vec<String> {
-        std::mem::take(&mut self.notices)
+    pub fn take_events(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.events)
+    }
+
+    /// Your progress as the room last said it.
+    pub fn progress(&self) -> Option<&Progress> {
+        self.progress.as_ref()
     }
 
     fn me_state(&self) -> Option<&ActorState> {
-        self.snapshots.back()?.actors.iter().find(|a| a.id == self.you)
+        self.snapshots
+            .back()?
+            .actors
+            .iter()
+            .find(|a| a.id == self.you)
     }
 
     /// One client tick of intent. Moves the prediction and returns the
@@ -228,6 +316,9 @@ impl Replica {
             me,
             others,
             roster: &self.roster,
+            progress: self.progress.as_ref(),
+            offers: &self.offers,
+            used: &self.used,
         }
     }
 

@@ -111,7 +111,11 @@ impl Placed {
             Base::Box(h) | Base::Flat(h) => h,
             Base::Round(r) => Vec2::new(r, r),
         };
-        if self.turns % 2 == 1 { Vec2::new(h.y, h.x) } else { h }
+        if self.turns % 2 == 1 {
+            Vec2::new(h.y, h.x)
+        } else {
+            h
+        }
     }
 
     /// Its turn about the vertical in radians: one turn takes its front
@@ -122,20 +126,34 @@ impl Placed {
 
     /// What bodies walk into, centred on `center`; none for what lies flat.
     pub fn footprint(&self, center: Vec2) -> Option<Footprint> {
-        let at = center + self.at;
         match self.prop.base() {
             Base::Flat(_) => None,
-            Base::Round(radius) => Some(Footprint::Circle { center: at, radius }),
-            Base::Box(_) => {
+            _ => Some(self.reach(center)),
+        }
+    }
+
+    /// What of the floor it covers, solid or flat, centred on `center`.
+    pub fn reach(&self, center: Vec2) -> Footprint {
+        let at = center + self.at;
+        match self.prop.base() {
+            Base::Round(radius) => Footprint::Circle { center: at, radius },
+            Base::Box(_) | Base::Flat(_) => {
                 let h = self.half();
-                Some(Footprint::Aabb(Aabb2 { min: at - h, max: at + h }))
+                Footprint::Aabb(Aabb2 {
+                    min: at - h,
+                    max: at + h,
+                })
             }
         }
     }
 }
 
 const fn p(prop: Prop, x: f32, y: f32, turns: u8) -> Placed {
-    Placed { prop, at: Vec2::new(x, y), turns }
+    Placed {
+        prop,
+        at: Vec2::new(x, y),
+        turns,
+    }
 }
 
 /// A desk and the chair before it, south of it, turned to face it.
@@ -310,7 +328,10 @@ mod tests {
             let room = place.half() - Vec2::new(WALL, WALL);
             for q in layout(place) {
                 let far = q.at.abs() + q.half();
-                assert!(far.x <= room.x && far.y <= room.y, "{place:?} {q:?} reaches {far:?}");
+                assert!(
+                    far.x <= room.x && far.y <= room.y,
+                    "{place:?} {q:?} reaches {far:?}"
+                );
             }
         }
     }
@@ -322,7 +343,10 @@ mod tests {
             for (i, a) in solids.iter().enumerate() {
                 for b in &solids[i + 1..] {
                     let gap = (a.at - b.at).abs() - a.half() - b.half();
-                    assert!(gap.x >= 0.0 || gap.y >= 0.0, "{place:?}: {a:?} overlaps {b:?}");
+                    assert!(
+                        gap.x >= 0.0 || gap.y >= 0.0,
+                        "{place:?}: {a:?} overlaps {b:?}"
+                    );
                 }
             }
         }
@@ -335,7 +359,11 @@ mod tests {
             for step in 0..6 {
                 let p = site.spawn + Vec2::new(0.0, step as f32 * 0.5);
                 for s in &site.solids {
-                    assert!(s.distance(p) > BODY_RADIUS, "{place:?}: blocked {} m ahead by {s:?}", step as f32 * 0.5);
+                    assert!(
+                        s.distance(p) > BODY_RADIUS,
+                        "{place:?}: blocked {} m ahead by {s:?}",
+                        step as f32 * 0.5
+                    );
                 }
             }
         }
@@ -345,10 +373,23 @@ mod tests {
     fn a_site_walks_into_its_solid_props_and_over_its_flat_ones() {
         let site = Where::public(Place::Party).site();
         let props = layout(Place::Party);
-        assert_eq!(site.solids.len(), 4 + props.iter().filter(|q| solid(q)).count());
-        let floor = site.center + props.iter().find(|q| q.prop == Prop::DanceFloor).expect("a dance floor").at;
+        assert_eq!(
+            site.solids.len(),
+            4 + props.iter().filter(|q| solid(q)).count()
+        );
+        let floor = site.center
+            + props
+                .iter()
+                .find(|q| q.prop == Prop::DanceFloor)
+                .expect("a dance floor")
+                .at;
         assert!(site.solids.iter().all(|s| s.distance(floor) > BODY_RADIUS));
-        let booth = site.center + props.iter().find(|q| q.prop == Prop::DjBooth).expect("a DJ").at;
+        let booth = site.center
+            + props
+                .iter()
+                .find(|q| q.prop == Prop::DjBooth)
+                .expect("a DJ")
+                .at;
         assert!(site.solids.iter().any(|s| s.distance(booth) == 0.0));
     }
 }

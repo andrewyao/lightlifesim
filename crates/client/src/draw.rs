@@ -62,7 +62,11 @@ pub fn figure(a: &ActorState, pose: Pose) -> Figure {
 
 pub fn figure_of(look: Look, feet: Vec3, yaw: f32, pose: Pose) -> Figure {
     Figure {
-        character: if look.female { Character::Woman } else { Character::Man },
+        character: if look.female {
+            Character::Woman
+        } else {
+            Character::Man
+        },
         outfit: Outfit::Bare,
         feet,
         yaw,
@@ -85,13 +89,45 @@ const SHOES: [f32; 3] = [0.16, 0.13, 0.12];
 pub fn paint_of(look: Look) -> Paint {
     let (cut, shoes) = match look.style {
         // A T-shirt and jeans.
-        Style::Casual => (Cut { sleeve: 0.5, leg: 2.0, waist: 0.3, collar: 0.0 }, TRAINERS),
+        Style::Casual => (
+            Cut {
+                sleeve: 0.5,
+                leg: 2.0,
+                waist: 0.3,
+                collar: 0.0,
+            },
+            TRAINERS,
+        ),
         // A vest and shorts.
-        Style::Sporty => (Cut { sleeve: -0.3, leg: 0.55, waist: 0.3, collar: 0.0 }, TRAINERS),
+        Style::Sporty => (
+            Cut {
+                sleeve: -0.3,
+                leg: 0.55,
+                waist: 0.3,
+                collar: 0.0,
+            },
+            TRAINERS,
+        ),
         // A long hoodie and trousers.
-        Style::Street => (Cut { sleeve: 1.95, leg: 2.0, waist: -0.4, collar: 0.35 }, SHOES),
+        Style::Street => (
+            Cut {
+                sleeve: 1.95,
+                leg: 2.0,
+                waist: -0.4,
+                collar: 0.35,
+            },
+            SHOES,
+        ),
         // A polo shirt and knee-length chinos.
-        Style::Preppy => (Cut { sleeve: 0.6, leg: 1.15, waist: 0.4, collar: 0.25 }, SHOES),
+        Style::Preppy => (
+            Cut {
+                sleeve: 0.6,
+                leg: 1.15,
+                waist: 0.4,
+                collar: 0.25,
+            },
+            SHOES,
+        ),
     };
     Paint {
         skin: SKIN[usize::from(look.skin % game::model::SKIN_TONES)],
@@ -119,13 +155,34 @@ struct Finish {
 fn finish(place: Place) -> Finish {
     let f = |floor: (Material, [f32; 3]), wall: (Material, [f32; 3])| Finish { floor, wall };
     match place {
-        Place::Bedroom => f((Material::Wood, [0.72, 0.56, 0.4]), (Material::Plaster, [0.62, 0.74, 0.86])),
-        Place::Library => f((Material::Wood, [0.5, 0.34, 0.22]), (Material::Plaster, [0.86, 0.8, 0.66])),
-        Place::Gym => f((Material::Concrete, [0.32, 0.34, 0.38]), (Material::Brick, [0.62, 0.36, 0.3])),
-        Place::School => f((Material::Tile, [0.82, 0.82, 0.78]), (Material::Plaster, [0.92, 0.88, 0.7])),
-        Place::Mall => f((Material::Tile, [0.92, 0.9, 0.86]), (Material::Plaster, [0.95, 0.95, 0.95])),
-        Place::Party => f((Material::Wood, [0.36, 0.24, 0.2]), (Material::Plaster, [0.3, 0.22, 0.42])),
-        Place::Park => f((Material::Grass, [0.4, 0.62, 0.3]), (Material::Wood, [0.55, 0.4, 0.26])),
+        Place::Bedroom => f(
+            (Material::Wood, [0.72, 0.56, 0.4]),
+            (Material::Plaster, [0.62, 0.74, 0.86]),
+        ),
+        Place::Library => f(
+            (Material::Wood, [0.5, 0.34, 0.22]),
+            (Material::Plaster, [0.86, 0.8, 0.66]),
+        ),
+        Place::Gym => f(
+            (Material::Concrete, [0.32, 0.34, 0.38]),
+            (Material::Brick, [0.62, 0.36, 0.3]),
+        ),
+        Place::School => f(
+            (Material::Tile, [0.82, 0.82, 0.78]),
+            (Material::Plaster, [0.92, 0.88, 0.7]),
+        ),
+        Place::Mall => f(
+            (Material::Tile, [0.92, 0.9, 0.86]),
+            (Material::Plaster, [0.95, 0.95, 0.95]),
+        ),
+        Place::Party => f(
+            (Material::Wood, [0.36, 0.24, 0.2]),
+            (Material::Plaster, [0.3, 0.22, 0.42]),
+        ),
+        Place::Park => f(
+            (Material::Grass, [0.4, 0.62, 0.3]),
+            (Material::Wood, [0.55, 0.4, 0.26]),
+        ),
     }
 }
 
@@ -144,7 +201,11 @@ pub fn site_instances(site: &Site, eye: Vec3) -> Vec<Instance> {
         )
         .with_material(fin.floor.0),
     ];
-    let tall = if site.at.place.outdoor() { FENCE_HEIGHT } else { WALL_HEIGHT };
+    let tall = if site.at.place.outdoor() {
+        FENCE_HEIGHT
+    } else {
+        WALL_HEIGHT
+    };
     for s in &site.solids {
         if let game::Footprint::Segment { a, b, radius } = *s {
             let mid = (a + b) * 0.5;
@@ -182,10 +243,18 @@ pub fn environment(place: Place) -> Environment {
     }
     let party = place == Place::Party;
     Environment {
-        sky: if party { [0.1, 0.07, 0.16] } else { [0.86, 0.84, 0.8] },
+        sky: if party {
+            [0.1, 0.07, 0.16]
+        } else {
+            [0.86, 0.84, 0.8]
+        },
         ground: [0.3, 0.3, 0.32],
         sun: Vec3::new(0.3, 1.0, 0.45),
-        sun_color: if party { [0.75, 0.55, 0.95] } else { [1.0, 0.97, 0.92] },
+        sun_color: if party {
+            [0.75, 0.55, 0.95]
+        } else {
+            [1.0, 0.97, 0.92]
+        },
         haze: [1.0, 0.98, 0.95, 0.0],
         ground_material: Material::Plain,
         fog: [80.0, 200.0],
@@ -198,7 +267,11 @@ pub fn environment(place: Place) -> Environment {
 /// inside the room.
 pub fn clip(site: &Site, from: Vec3, to: Vec3) -> f32 {
     let len = from.distance(to);
-    let tall = if site.at.place.outdoor() { FENCE_HEIGHT } else { WALL_HEIGHT };
+    let tall = if site.at.place.outdoor() {
+        FENCE_HEIGHT
+    } else {
+        WALL_HEIGHT
+    };
     let p = game::Vec2::new(from.x, from.z);
     let d = game::Vec2::new(to.x - from.x, to.z - from.z);
     site.solids
@@ -258,11 +331,35 @@ impl Frame {
 
 /// A look standing alone in a bedroom, turned `yaw` from facing you, and
 /// the camera that sees it head to toe: the avatar maker's preview.
-pub fn portrait(look: Look, yaw: f32, gaits: &mut Gaits, now: f64, aspect: f32) -> (engine::View, Frame) {
+pub fn portrait(
+    look: Look,
+    yaw: f32,
+    gaits: &mut Gaits,
+    now: f64,
+    aspect: f32,
+) -> (engine::View, Frame) {
     let site = Where::bedroom(0).site();
-    let body = Body { pos: site.center, yaw, ..Body::default() };
-    let me = ActorState { id: ActorId(1), kind: Kind::Player, look, at: site.at, body };
-    let view = ViewState { you: me.id, me: Some(me), others: vec![], roster: &[] };
+    let body = Body {
+        pos: site.center,
+        yaw,
+        ..Body::default()
+    };
+    let me = ActorState {
+        id: ActorId(1),
+        kind: Kind::Player,
+        look,
+        at: site.at,
+        body,
+    };
+    let view = ViewState {
+        you: me.id,
+        me: Some(me),
+        others: vec![],
+        roster: &[],
+        progress: None,
+        offers: &[],
+        used: &[],
+    };
     gaits.update(view.me.iter(), now);
     let camera = OrbitCamera {
         target: feet(body) + Vec3::Y * 0.52 * PERSON_SCALE,
@@ -287,11 +384,33 @@ pub fn paint(view: &ViewState<'_>, gaits: &Gaits, eye: Vec3) -> Frame {
         .chain(view.others.iter())
         .map(|a| figure(a, gaits.pose(a.id)))
         .collect();
+    let mut instances = site_instances(&site, eye);
+    for o in view.offers {
+        if let Some(a) = view.others.iter().find(|a| a.id == o.npc) {
+            instances.extend(marker(feet(a.body)));
+        }
+    }
     Frame {
-        instances: site_instances(&site, eye),
+        instances,
         figures,
         env: environment(me.at.place),
     }
+}
+
+/// The colour of the "!" over someone with a problem for you.
+pub const MARKER: [f32; 3] = [1.0, 0.82, 0.2];
+
+/// A glowing "!" over the head of whoever stands at `feet`.
+pub fn marker(feet: Vec3) -> [Instance; 2] {
+    let glow = |shape, at: f32, size: Vec3| Instance {
+        material: Material::Glow,
+        ..Instance::new(shape, feet + Vec3::Y * at, size, 0.0, MARKER)
+    };
+    let top = 1.05 * PERSON_SCALE;
+    [
+        glow(Shape::Capsule, top + 0.62, Vec3::new(0.18, 0.2, 0.18)),
+        glow(Shape::Sphere, top + 0.22, Vec3::splat(0.19)),
+    ]
 }
 
 #[cfg(test)]
@@ -306,7 +425,10 @@ mod tests {
         let inside = Vec3::new(c.x, 1.5, c.y);
         let out = Vec3::new(c.x, 1.5, c.y - site.half.y - 4.0);
         let hit = clip(&site, inside, out);
-        assert!((hit - (site.half.y - game::place::WALL)).abs() < 0.05, "{hit}");
+        assert!(
+            (hit - (site.half.y - game::place::WALL)).abs() < 0.05,
+            "{hit}"
+        );
         let over = Vec3::new(c.x, WALL_HEIGHT + 1.0, c.y - site.half.y - 4.0);
         let high = Vec3::new(c.x, WALL_HEIGHT + 1.0, c.y);
         assert_eq!(clip(&site, high, over), f32::INFINITY);
@@ -315,7 +437,11 @@ mod tests {
             ..Body::default()
         };
         let cam = follow(body, 0.0, 0.0, 0.0);
-        assert_eq!(cam.free_distance(|a, b| clip(&site, a, b)), cam.distance, "the camera sees over the wall behind the spawn");
+        assert_eq!(
+            cam.free_distance(|a, b| clip(&site, a, b)),
+            cam.distance,
+            "the camera sees over the wall behind the spawn"
+        );
     }
 
     #[test]
@@ -329,9 +455,17 @@ mod tests {
                 assert!(furniture.len() > before, "{place:?}: {q:?} draws nothing");
             }
             let c = Vec3::new(site.center.x, 1.5, site.center.y);
-            assert_eq!(site_instances(&site, c).len(), 5 + furniture.len(), "{place:?}");
+            assert_eq!(
+                site_instances(&site, c).len(),
+                5 + furniture.len(),
+                "{place:?}"
+            );
             let behind_south = c - Vec3::Z * (site.half.y + 2.0);
-            assert_eq!(site_instances(&site, behind_south).len(), 4 + furniture.len(), "{place:?}");
+            assert_eq!(
+                site_instances(&site, behind_south).len(),
+                4 + furniture.len(),
+                "{place:?}"
+            );
             let _ = environment(place);
         }
     }

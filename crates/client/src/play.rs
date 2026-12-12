@@ -12,7 +12,10 @@ use std::time::Duration;
 use client::draw;
 use client::gait::Gaits;
 use client::input::{Controls, Ticker};
-use game::{Action, Place, Replica, ViewState};
+use game::scenario::{Scenario, Setback, Stat};
+use game::{
+    Action, ActorId, Event, Nearby, Outcome, Place, Progress, Replica, Stats, Vec2, ViewState,
+};
 use leptos::prelude::*;
 use web_sys::HtmlCanvasElement;
 
@@ -57,6 +60,23 @@ pub struct PlayerView {
 pub struct Hud {
     pub place: Place,
     pub players: Vec<PlayerView>,
+    pub score: i32,
+    pub stats: Stats,
+    pub setbacks: Vec<Setback>,
+    /// What the interact button would do here, said for its label.
+    pub nearby: Option<String>,
+}
+
+/// The card over the game, when one is open.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Card {
+    /// A townsperson's problem, waiting for your answer.
+    Ask {
+        npc: ActorId,
+        scenario: &'static Scenario,
+    },
+    /// What your answer did, and why.
+    Told(Outcome),
 }
 
 /// Plain copies of app state for the chrome.
@@ -68,6 +88,16 @@ pub struct Ui {
     pub toasts: RwSignal<Vec<Toast>>,
     /// The list of places to warp to is open.
     pub warp: RwSignal<bool>,
+    pub card: RwSignal<Option<Card>>,
+    pub journal: RwSignal<bool>,
+    pub progress: RwSignal<Option<Progress>>,
+}
+
+impl Ui {
+    /// A card or the journal is open, so walking stops.
+    pub fn busy(&self) -> bool {
+        self.card.with_untracked(Option::is_some) || self.journal.get_untracked()
+    }
 }
 
 impl Ui {
@@ -78,6 +108,9 @@ impl Ui {
             hud: RwSignal::new(None),
             toasts: RwSignal::new(Vec::new()),
             warp: RwSignal::new(false),
+            card: RwSignal::new(None),
+            journal: RwSignal::new(false),
+            progress: RwSignal::new(None),
         }
     }
 }
@@ -106,6 +139,8 @@ pub struct Play {
     /// Where you were last frame, to snap the camera round on a warp.
     at: Option<game::Where>,
     hud_at: f64,
+    /// A card the room's answer opened, for `sync` to show.
+    told: Option<Card>,
 }
 
 impl Play {
@@ -124,6 +159,7 @@ impl Play {
             eye: None,
             at: None,
             hud_at: f64::NEG_INFINITY,
+            told: None,
         }
     }
 
@@ -154,9 +190,25 @@ impl Play {
             }
             Ok(Got::Frame) => {}
         }
-        let notices = self.session.replica_mut().map(Replica::take_notices).unwrap_or_default();
-        for n in notices {
-            self.toast(n, now);
+        let events = self
+            .session
+            .replica_mut()
+            .map(Replica::take_events)
+            .unwrap_or_default();
+        for e in events {
+            match e {
+                Event::Notice(text) => self.toast(text, now),
+                Event::Arrived(place) => self.toast(place.arrival().into(), now),
+                Event::Trained { stat, gain } => self.toast(trained(stat, gain), now),
+                Event::Answered(o) => self.told = Some(Card::Told(o)),
+            }
+        }
+        let kept = self.session.replica().and_then(|r| r.progress()).cloned();
+        if let Some(p) = kept
+            && p != self.session.progress
+        {
+            crate::store::set_progress(&p);
+            self.session.progress = p;
         }
         self.pump(now);
         true
@@ -179,6 +231,7 @@ impl Play {
                 self.eye = None;
             }
             let (mv, yaw) = self.controls.intent();
+            let mv = if self.ui.busy() { Vec2::ZERO } else { mv };
             let jump = self.controls.take_jump();
             if let Some(f) = r.input(mv, yaw, jump) {
                 self.session.send(&f);
@@ -197,12 +250,18 @@ impl Play {
             return;
         };
         let Some(me) = view.me else { return };
-        self.gaits.update(view.me.iter().chain(view.others.iter()), now);
+        self.gaits
+            .update(view.me.iter().chain(view.others.iter()), now);
         let dt = self.eye.map_or(0.0, |e| now - e.1);
         let eye_z = draw::ease_eye(self.eye.map(|e| e.0), me.body.z, dt);
         self.eye = Some((eye_z, now));
         let site = me.at.site();
-        let cam = draw::follow(me.body, eye_z, self.controls.intent().1, self.controls.look());
+        let cam = draw::follow(
+            me.body,
+            eye_z,
+            self.controls.intent().1,
+            self.controls.look(),
+        );
         let cam = engine::FollowCamera {
             distance: cam.free_distance(|a, b| draw::clip(&site, a, b)),
             ..cam
@@ -233,11 +292,39 @@ impl Play {
     pub fn act(&self, a: Action) {
         self.session.send(&Replica::act(a));
     }
+
+    /// Does what the interact button does here: uses a prop at once, or
+    /// returns the card a townsperson's problem opens.
+    pub fn interact(&self) -> Option<Card> {
+        let nearby = self.session.replica()?.view(now_ms()).nearby()?;
+        match nearby {
+            Nearby::Talk { npc, scenario } => Some(Card::Ask { npc, scenario }),
+            Nearby::Use { prop, .. } => {
+                self.act(Action::Use(prop));
+                None
+            }
+        }
+    }
+}
+
+fn trained(stat: Stat, gain: i32) -> String {
+    match gain {
+        0 => format!("No {} gained this time.", stat.name()),
+        g => format!("+{g} {}", stat.name()),
+    }
 }
 
 fn hud(view: &ViewState<'_>) -> Option<Hud> {
     let me = view.me?;
+    let progress = view.progress.cloned().unwrap_or_default();
     Some(Hud {
+        score: progress.score(),
+        stats: progress.stats,
+        setbacks: progress.setbacks,
+        nearby: view.nearby().map(|n| match n {
+            Nearby::Talk { scenario, .. } => format!("Talk · {}", scenario.who),
+            Nearby::Use { verb, .. } => verb.to_owned(),
+        }),
         place: me.at.place,
         players: view
             .roster
@@ -262,6 +349,8 @@ pub fn sync(sh: &Shared) {
     let ui = p.ui;
     let toasts = p.toasts.clone();
     let gpu = p.gpu_status.clone();
+    let told = p.told.take();
+    let progress = p.session.replica().and_then(|r| r.progress()).cloned();
     let Some(view) = p.session.replica().map(|r| r.view(now)) else {
         drop(guard);
         set(ui.screen, Screen::Connecting);
@@ -279,6 +368,12 @@ pub fn sync(sh: &Shared) {
     set(ui.screen, Screen::Game);
     set(ui.toasts, toasts);
     set(ui.gpu, gpu);
+    if progress.is_some() {
+        set(ui.progress, progress);
+    }
+    if told.is_some() {
+        set(ui.card, told);
+    }
     if let Some(h) = h {
         set(ui.hud, h);
     }

@@ -6,6 +6,9 @@
 //! - `place`      the bedroom and the places you warp to, and their sites.
 //! - `model`      ids, `Input`, looks, and what snapshots carry.
 //! - `physics`    one fixed step of walking, shared by room and prediction.
+//! - `npc`        the townspeople: who stands where, and what they do.
+//! - `scenario`   the problems townspeople bring you, and their answers.
+//! - `progress`   a player's stats, setbacks, journal, and score.
 //! - `save`       what a browser keeps, and the checks on what it sends.
 //! - `authority`  the server half. `Room`: membership, warps, the tick.
 //! - `replica`    the client half. Prediction and interpolation.
@@ -19,19 +22,26 @@
 mod authority;
 pub mod geom;
 pub mod model;
+mod npc;
 pub mod physics;
 pub mod place;
+pub mod progress;
 pub mod prop;
 mod replica;
 mod rng;
 pub mod rooms;
 pub mod save;
+pub mod scenario;
 mod wire;
 
-pub use authority::{MAX_PLAYERS, Room, Step, To, VIEW};
+pub use authority::{MAX_PLAYERS, Room, Step, TALK_REACH, To, VIEW};
 pub use geom::{Aabb2, Footprint, Vec2, Vec3};
-pub use model::{ActorId, ActorState, Body, Build, ConnId, Input, Kind, Look, Member, Style, TICK_HZ, Tick};
+pub use model::{
+    ActorId, ActorState, Body, Build, ConnId, Input, Kind, Look, Member, Style, TICK_HZ, Tick,
+};
 pub use place::{Place, Site, Where};
+pub use progress::{Outcome, Progress, Stats};
 pub use prop::{Base, Placed, Prop};
-pub use replica::{Replica, ViewState};
-pub use wire::{Action, Frame, MAX_CLIENT_FRAME, WireError};
+pub use replica::{Event, Nearby, Replica, ViewState};
+pub use scenario::{Scenario, Stat, Verdict};
+pub use wire::{Action, Frame, MAX_CLIENT_FRAME, Offer, WireError};

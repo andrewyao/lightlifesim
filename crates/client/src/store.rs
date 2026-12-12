@@ -1,10 +1,11 @@
-//! What this browser keeps between visits, in `localStorage`: your name and
-//! how your avatar looks.
+//! What this browser keeps between visits, in `localStorage`: your name,
+//! how your avatar looks, and your progress.
 
-use game::Look;
+use game::{Look, Progress};
 
 const NAME: &str = "lifesim.name";
 const LOOK: &str = "lifesim.look";
+const PROGRESS: &str = "lifesim.progress";
 
 fn local() -> Option<web_sys::Storage> {
     web_sys::window()?.local_storage().ok().flatten()
@@ -39,5 +40,19 @@ pub fn look() -> Look {
 pub fn set_look(look: &Look) {
     if let Ok(json) = serde_json::to_string(look) {
         put(LOOK, &json);
+    }
+}
+
+/// Your stats, setbacks, and journal, or a fresh start.
+pub fn progress() -> Progress {
+    get(PROGRESS)
+        .and_then(|raw| serde_json::from_str::<Progress>(&raw).ok())
+        .unwrap_or_default()
+        .sanitized()
+}
+
+pub fn set_progress(p: &Progress) {
+    if let Ok(json) = serde_json::to_string(p) {
+        put(PROGRESS, &json);
     }
 }

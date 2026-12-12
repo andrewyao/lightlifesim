@@ -10,7 +10,8 @@ use client::draw::{CLOTH, HAIR, SKIN};
 use client::input::Key;
 use client::rooms;
 use game::rooms::Listing;
-use game::{Action, Build, Look, Place, Style, Vec2};
+use game::scenario::{Stat, Verdict};
+use game::{Action, Build, Look, Place, Progress, Style, Vec2};
 use leptos::ev;
 use leptos::html;
 use leptos::prelude::*;
@@ -21,14 +22,19 @@ use web_sys::{Element, KeyboardEvent, MouseEvent, PointerEvent};
 
 use crate::collab::{self, Session};
 use crate::debug;
-use crate::play::{self, Play, Screen, Shared, Ui};
+use crate::play::{self, Card, Play, Screen, Shared, Ui};
 use crate::preview::Preview;
 use crate::store;
 
 type Sv = StoredValue<Shared, LocalStorage>;
 
 fn css(c: [f32; 3]) -> String {
-    format!("rgb({}, {}, {})", (c[0] * 255.0) as u8, (c[1] * 255.0) as u8, (c[2] * 255.0) as u8)
+    format!(
+        "rgb({}, {}, {})",
+        (c[0] * 255.0) as u8,
+        (c[1] * 255.0) as u8,
+        (c[2] * 255.0) as u8
+    )
 }
 
 fn typing_into(e: &KeyboardEvent) -> bool {
@@ -51,10 +57,49 @@ fn unlock() {
 }
 
 fn open_warp(ui: Ui, open: bool) {
+    // No leaving in the middle of a problem.
+    if open && matches!(ui.card.get_untracked(), Some(Card::Ask { .. })) {
+        return;
+    }
     if open {
         unlock();
     }
     ui.warp.set(open);
+}
+
+/// Talks to whoever has a problem for you nearby, or uses the prop at hand.
+fn interact(sv: Sv, ui: Ui) {
+    if ui.busy() {
+        return;
+    }
+    if let Some(card) = sv.with_value(|sh| sh.borrow().interact()) {
+        unlock();
+        ui.warp.set(false);
+        ui.card.set(Some(card));
+    }
+}
+
+fn answer(sv: Sv, ui: Ui, choice: usize) {
+    let Some(Card::Ask { npc, scenario }) = ui.card.get_untracked() else {
+        return;
+    };
+    if choice >= scenario.choices.len() {
+        return;
+    }
+    sv.with_value(|sh| {
+        sh.borrow().act(Action::Answer {
+            npc,
+            choice: choice as u8,
+        })
+    });
+    ui.card.set(None);
+}
+
+fn open_journal(ui: Ui, open: bool) {
+    if open {
+        unlock();
+    }
+    ui.journal.set(open);
 }
 
 fn on_key(sv: Sv, ui: Ui, e: &KeyboardEvent, down: bool) {
@@ -77,15 +122,40 @@ fn on_key(sv: Sv, ui: Ui, e: &KeyboardEvent, down: bool) {
     if !down || e.repeat() {
         return;
     }
+    let digit = code
+        .strip_prefix("Digit")
+        .and_then(|d| d.parse::<usize>().ok());
+    match ui.card.get_untracked() {
+        Some(Card::Ask { .. }) => {
+            if let Some(n) = digit {
+                answer(sv, ui, n.wrapping_sub(1));
+            }
+            return;
+        }
+        Some(Card::Told(_)) => {
+            if matches!(
+                code.as_str(),
+                "Enter" | "Escape" | "Space" | "KeyF" | "KeyE"
+            ) {
+                ui.card.set(None);
+            }
+            return;
+        }
+        None => {}
+    }
     match code.as_str() {
         "KeyG" | "Tab" => {
             e.prevent_default();
             open_warp(ui, !ui.warp.get_untracked());
         }
-        "Escape" => ui.warp.set(false),
+        "KeyF" | "KeyE" => interact(sv, ui),
+        "KeyJ" => open_journal(ui, !ui.journal.get_untracked()),
+        "Escape" => {
+            ui.warp.set(false);
+            ui.journal.set(false);
+        }
         _ => {
             // 1 to 7 warp straight there while the menu is open.
-            let digit = code.strip_prefix("Digit").and_then(|d| d.parse::<usize>().ok());
             if ui.warp.get_untracked()
                 && let Some(place) = digit.and_then(|n| Place::ALL.get(n.wrapping_sub(1)))
             {
@@ -167,7 +237,12 @@ fn go_to(room: &str) {
 
 /// A row of colour swatches setting one field of the look.
 #[component]
-fn Swatches(label: &'static str, colors: &'static [[f32; 3]], look: RwSignal<Look>, field: fn(&mut Look) -> &mut u8) -> impl IntoView {
+fn Swatches(
+    label: &'static str,
+    colors: &'static [[f32; 3]],
+    look: RwSignal<Look>,
+    field: fn(&mut Look) -> &mut u8,
+) -> impl IntoView {
     view! {
         <div class="row">
             <span class="label">{label}</span>
@@ -209,8 +284,16 @@ fn Choices<T: Copy + PartialEq + Send + Sync + 'static>(
 
 /// Each hairstyle's name, in `Paint::hairdo` order (see `bake_figures`).
 fn hairdos(female: bool) -> Vec<(u8, &'static str)> {
-    let names = if female { ["Long", "Buns", "Buzz cut"] } else { ["Side part", "Buzz cut", "Long"] };
-    names.into_iter().enumerate().map(|(i, n)| (i as u8, n)).collect()
+    let names = if female {
+        ["Long", "Buns", "Buzz cut"]
+    } else {
+        ["Side part", "Buzz cut", "Long"]
+    };
+    names
+        .into_iter()
+        .enumerate()
+        .map(|(i, n)| (i as u8, n))
+        .collect()
 }
 
 /// Pick a name and a look, then a room.
@@ -253,7 +336,10 @@ fn Home(pending: Option<String>) -> impl IntoView {
         } else {
             typed
         };
-        match listing.get_untracked().and_then(|l| rooms::create_blocked(&l, &room)) {
+        match listing
+            .get_untracked()
+            .and_then(|l| rooms::create_blocked(&l, &room))
+        {
             Some(why) => refused.set(Some(why)),
             None => enter(room),
         }
@@ -350,11 +436,18 @@ fn Home(pending: Option<String>) -> impl IntoView {
 #[component]
 fn RoomView(room: String) -> impl IntoView {
     let ui = Ui::new();
-    let sh: Shared = Rc::new(RefCell::new(Play::new(ui, Session::new(room.clone(), store::name(), store::look()))));
+    let session = Session::new(
+        room.clone(),
+        store::name(),
+        store::look(),
+        store::progress(),
+    );
+    let sh: Shared = Rc::new(RefCell::new(Play::new(ui, session)));
     let sv: Sv = StoredValue::new_local(sh);
     let canvas = NodeRef::<html::Canvas>::new();
     let started = StoredValue::new(false);
-    let fingers: StoredValue<BTreeMap<i32, Finger>, LocalStorage> = StoredValue::new_local(BTreeMap::new());
+    let fingers: StoredValue<BTreeMap<i32, Finger>, LocalStorage> =
+        StoredValue::new_local(BTreeMap::new());
 
     Effect::new(move |_| {
         let Some(el) = canvas.get() else { return };
@@ -400,6 +493,7 @@ fn RoomView(room: String) -> impl IntoView {
     let lock = move |_: MouseEvent| {
         if ui.screen.get_untracked() == Screen::Game
             && !ui.warp.get_untracked()
+            && !ui.busy()
             && let Some(c) = canvas.get_untracked()
         {
             c.request_pointer_lock();
@@ -410,15 +504,24 @@ fn RoomView(room: String) -> impl IntoView {
             return;
         }
         let at = (f64::from(e.client_x()), f64::from(e.client_y()));
-        let width = web_sys::window().and_then(|w| w.inner_width().ok()).and_then(|v| v.as_f64()).unwrap_or(1000.0);
-        let finger = if at.0 < width / 2.0 { Finger::Stick { from: at } } else { Finger::Turn { last: at } };
+        let width = web_sys::window()
+            .and_then(|w| w.inner_width().ok())
+            .and_then(|v| v.as_f64())
+            .unwrap_or(1000.0);
+        let finger = if at.0 < width / 2.0 {
+            Finger::Stick { from: at }
+        } else {
+            Finger::Turn { last: at }
+        };
         fingers.update_value(|f| {
             f.insert(e.pointer_id(), finger);
         });
     };
     let touch_move = move |e: PointerEvent| {
         let at = (f64::from(e.client_x()), f64::from(e.client_y()));
-        let Some(finger) = fingers.with_value(|f| f.get(&e.pointer_id()).copied()) else { return };
+        let Some(finger) = fingers.with_value(|f| f.get(&e.pointer_id()).copied()) else {
+            return;
+        };
         sv.with_value(|sh| {
             let mut p = sh.borrow_mut();
             match finger {
@@ -437,7 +540,8 @@ fn RoomView(room: String) -> impl IntoView {
         });
     };
     let touch_up = move |e: PointerEvent| {
-        if let Some(Finger::Stick { .. }) = fingers.with_value(|f| f.get(&e.pointer_id()).copied()) {
+        if let Some(Finger::Stick { .. }) = fingers.with_value(|f| f.get(&e.pointer_id()).copied())
+        {
             sv.with_value(|sh| sh.borrow_mut().controls.stick(None));
         }
         fingers.update_value(|f| {
@@ -482,14 +586,43 @@ fn RoomView(room: String) -> impl IntoView {
 #[component]
 fn Hud(sv: Sv, ui: Ui) -> impl IntoView {
     let place = move || ui.hud.get().map(|h| h.place);
+    let hud = move || ui.hud.get();
     view! {
         <header class="topbar">
             <span class="place" data-testid="place">{move || place().map(Place::name)}</span>
+            <span class="score" data-testid="score" title="Your score">
+                {move || hud().map(|h| format!("★ {}", h.score))}
+            </span>
+            <button class="small" data-testid="journal-open" on:click=move |_| open_journal(ui, true)>"Journal (J)"</button>
             <button class="go" data-testid="go" on:click=move |_| open_warp(ui, !ui.warp.get_untracked())>
                 "Go to… (G)"
             </button>
             <button class="small" on:click=move |_| sv.with_value(play::leave_room)>"Leave"</button>
         </header>
+        <ul class="stats" data-testid="stats">
+            {move || hud().map(|h| Stat::ALL.into_iter().map(|s| {
+                let v = h.stats.get(s);
+                let held = h.setbacks.iter().find(|b| b.stat == s).map(|b| b.times);
+                view! {
+                    <li class:held=held.is_some() title=held.map(|t| format!("Setback: gains halved the next {t} times"))>
+                        <b>{s.name()}</b>
+                        <span class="bar"><i style=format!("width: {v}%")></i></span>
+                        <span>{v}</span>
+                        {held.map(|t| view! { <em>{format!("⬇{t}")}</em> })}
+                    </li>
+                }
+            }).collect_view())}
+        </ul>
+        {move || hud().and_then(|h| h.nearby).filter(|_| ui.card.get().is_none() && !ui.journal.get()).map(|label| view! {
+            <button class="nearby" data-testid="nearby" on:click=move |_| interact(sv, ui)>
+                <kbd>"F"</kbd>
+                {label}
+            </button>
+        })}
+        <CardView sv ui/>
+        <Show when=move || ui.journal.get()>
+            <Journal ui/>
+        </Show>
         <ul class="players" data-testid="players">
             {move || ui.hud.get().map(|h| h.players).unwrap_or_default().into_iter().map(|p| view! {
                 <li class:here=p.here class:away=!p.online>
@@ -515,6 +648,118 @@ fn Hud(sv: Sv, ui: Ui) -> impl IntoView {
                 <button class="small" on:click=move |_| ui.warp.set(false)>"Close"</button>
             </section>
         </Show>
-        <p class="hint">"WASD walk · mouse turns (click to look) · Space jump · G go somewhere"</p>
+        <p class="hint">"WASD walk · mouse turns (click to look) · F talk or use · J journal · G go somewhere"</p>
+    }
+}
+
+fn verdict_title(v: Verdict, important: bool) -> &'static str {
+    match (v, important) {
+        (Verdict::Good, _) => "Good call!",
+        (Verdict::Okay, _) => "Okay, but not the best",
+        (Verdict::Wrong, false) => "Not a good choice",
+        (Verdict::Wrong, true) => "Big mistake",
+    }
+}
+
+fn verdict_class(v: Verdict) -> &'static str {
+    match v {
+        Verdict::Good => "good",
+        Verdict::Okay => "okay",
+        Verdict::Wrong => "wrong",
+    }
+}
+
+fn signed(n: i32) -> String {
+    if n > 0 {
+        format!("+{n}")
+    } else {
+        n.to_string()
+    }
+}
+
+/// A townsperson's problem and your choices, or what your answer did.
+#[component]
+fn CardView(sv: Sv, ui: Ui) -> impl IntoView {
+    move || {
+        match ui.card.get()? {
+        Card::Ask { scenario, .. } => Some(view! {
+            <section class="card ask" data-testid="card-ask">
+                <p class="who">{scenario.who}</p>
+                {scenario.important.then(|| view! { <p class="flag">"Important"</p> })}
+                <p class="prompt">{scenario.prompt}</p>
+                <div class="choices">
+                    {scenario.choices.iter().enumerate().map(|(i, c)| view! {
+                        <button data-testid=format!("choice-{i}") on:click=move |_| answer(sv, ui, i)>
+                            <b>{i + 1}</b>
+                            {c.text}
+                        </button>
+                    }).collect_view()}
+                </div>
+            </section>
+        }.into_any()),
+        Card::Told(o) => {
+            let scenario = game::scenario::by_id(&o.scenario)?;
+            let choice = scenario.choices.get(usize::from(o.choice))?;
+            let stat_points: i32 = o.stats.iter().map(|(_, d)| d).sum();
+            let total = o.points + stat_points * game::progress::POINTS_PER_STAT;
+            Some(view! {
+                <section class=format!("card told {}", verdict_class(choice.verdict)) data-testid="card-told">
+                    <h2>{verdict_title(choice.verdict, scenario.important)}</h2>
+                    <p class="delta" data-testid="delta">{format!("{} points", signed(total))}</p>
+                    <p class="you">{format!("You: {}", choice.text)}</p>
+                    <p class="why">{choice.explain}</p>
+                    <ul class="changes">
+                        {o.stats.iter().filter(|(_, d)| *d != 0).map(|(s, d)| view! {
+                            <li>{format!("{} {}", s.name(), signed(*d))}</li>
+                        }).collect_view()}
+                        {choice.setback.map(|b| view! {
+                            <li class="setback">
+                                {format!("Setback: {} gains halved the next {} times you train it", b.stat.name(), b.times)}
+                            </li>
+                        })}
+                    </ul>
+                    <button class="go" data-testid="card-close" on:click=move |_| ui.card.set(None)>"Got it"</button>
+                </section>
+            }.into_any())
+        }
+    }
+    }
+}
+
+/// Every problem you answered, newest first, and what it taught.
+#[component]
+fn Journal(ui: Ui) -> impl IntoView {
+    let entries = move || {
+        ui.progress
+            .get()
+            .map(|p: Progress| p.journal)
+            .unwrap_or_default()
+    };
+    view! {
+        <section class="journal" data-testid="journal">
+            <h2>"Journal"</h2>
+            {move || entries().is_empty().then(|| view! {
+                <p class="empty">"Nothing yet. Look for people with a yellow ! over their head."</p>
+            })}
+            <ol>
+                {move || entries().into_iter().rev().filter_map(|e| {
+                    let scenario = e.scenario()?;
+                    let choice = e.choice()?;
+                    let points = choice.verdict.points(scenario.important);
+                    Some(view! {
+                        <li class=verdict_class(choice.verdict)>
+                            <p class="head">
+                                <b>{verdict_title(choice.verdict, scenario.important)}</b>
+                                <span>{signed(points)}</span>
+                            </p>
+                            <p class="prompt">{scenario.prompt}</p>
+                            <p class="you">{format!("You: {}", choice.text)}</p>
+                            <p class="why">{choice.explain}</p>
+                        </li>
+                    })
+                }).collect_view()}
+            </ol>
+            <button class="small" on:click=move |_| ui.journal.set(false)>"Close (J)"</button>
+        </section>
     }
 }

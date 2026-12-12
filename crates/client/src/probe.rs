@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use game::ViewState;
+use game::{Nearby, ViewState};
 
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Probe {
@@ -15,6 +15,24 @@ pub struct Probe {
     pub here: Vec<String>,
     pub players: usize,
     pub yaw: f32,
+    pub score: i32,
+    /// Body, IQ, EQ.
+    pub stats: [u8; 3],
+    /// Each townsperson with a problem for you.
+    pub offers: Vec<Offered>,
+    pub townspeople: usize,
+    /// What the interact button would do: `talk:<npc>` or `use:<prop>`.
+    pub nearby: Option<String>,
+    /// How many problems you have answered.
+    pub answered: usize,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Offered {
+    pub npc: u32,
+    pub scenario: String,
+    pub x: f32,
+    pub z: f32,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -47,9 +65,37 @@ pub fn probe(view: Option<&ViewState<'_>>, yaw: f32, gpu: &str) -> Probe {
         here: v
             .others
             .iter()
+            .filter(|a| a.kind == game::Kind::Player)
             .map(|a| v.name_of(a.id).unwrap_or("someone").to_owned())
             .collect(),
         players: v.roster.len(),
         yaw,
+        score: v.progress.map_or(0, game::Progress::score),
+        stats: v
+            .progress
+            .map_or([0; 3], |p| [p.stats.body, p.stats.iq, p.stats.eq]),
+        offers: v
+            .offers
+            .iter()
+            .filter_map(|o| {
+                let at = v.actor(o.npc)?.body.pos;
+                Some(Offered {
+                    npc: o.npc.0,
+                    scenario: o.scenario.clone(),
+                    x: at.x,
+                    z: at.y,
+                })
+            })
+            .collect(),
+        townspeople: v
+            .others
+            .iter()
+            .filter(|a| a.kind == game::Kind::Townsperson)
+            .count(),
+        nearby: v.nearby().map(|n| match n {
+            Nearby::Talk { npc, .. } => format!("talk:{}", npc.0),
+            Nearby::Use { prop, .. } => format!("use:{prop}"),
+        }),
+        answered: v.progress.map_or(0, |p| p.journal.len()),
     }
 }

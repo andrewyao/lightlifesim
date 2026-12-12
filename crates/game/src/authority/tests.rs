@@ -1,20 +1,36 @@
 //! Whole sessions, headless: `Room` and `Replica` talking in bytes.
 
 use super::*;
-use crate::geom::Vec2;
-use crate::replica::Replica;
+use crate::progress::{POINTS_PER_STAT, Stats};
+use crate::replica::{Event, Replica};
+use crate::scenario::{Stat, Verdict};
 
 fn hello(name: &str) -> Frame {
-    Replica::hello(name, Look::default(), None)
+    hello_with(name, &Progress::default())
+}
+
+fn hello_with(name: &str, progress: &Progress) -> Frame {
+    Replica::hello(name, Look::default(), None, progress)
 }
 
 /// A room with players joined on sockets 1, 2, ...; and their replicas.
 fn room_with(names: &[&str]) -> (Room, Vec<Replica>) {
+    room_with_progress(
+        &names
+            .iter()
+            .map(|n| (*n, Progress::default()))
+            .collect::<Vec<_>>(),
+    )
+}
+
+fn room_with_progress(players: &[(&str, Progress)]) -> (Room, Vec<Replica>) {
     let mut room = Room::new(7);
     let mut reps = Vec::new();
-    for (i, name) in names.iter().enumerate() {
+    for (i, (name, progress)) in players.iter().enumerate() {
         let conn = ConnId(i as u64 + 1);
-        let step = room.join(conn, hello(name).as_bytes()).expect("join");
+        let step = room
+            .join(conn, hello_with(name, progress).as_bytes())
+            .expect("join");
         let mut frames = to(conn, &step);
         let mut rep = Replica::new(&frames.remove(0)).expect("welcome first");
         for f in frames {
@@ -48,9 +64,56 @@ fn run(room: &mut Room, reps: &mut [Replica], n: u32) {
 }
 
 fn act(room: &mut Room, who: usize, a: Action) {
-    room.frame(ConnId(who as u64 + 1), Replica::act(a).as_bytes()).expect("act");
+    room.frame(ConnId(who as u64 + 1), Replica::act(a).as_bytes())
+        .expect("act");
 }
 
+/// The players a replica sees, leaving out the townspeople.
+fn players_seen(r: &Replica) -> Vec<ActorId> {
+    r.view(200.0)
+        .others
+        .iter()
+        .filter(|a| a.kind == Kind::Player)
+        .map(|a| a.id)
+        .collect()
+}
+
+/// Puts player `who` right beside `spot`, as if they had walked there.
+fn stand_at(room: &mut Room, reps: &mut [Replica], who: usize, spot: Vec2) {
+    let id = reps[who].you();
+    room.actors.get_mut(&id).expect("in the room").body.pos = spot;
+    run(room, reps, 1);
+}
+
+/// Warps player `who` in and out of `place` until a townsperson there
+/// brings them a problem that `want` accepts.
+fn meet(
+    room: &mut Room,
+    reps: &mut [Replica],
+    who: usize,
+    place: Place,
+    want: impl Fn(&Scenario) -> bool,
+) -> Offer {
+    for _ in 0..60 {
+        act(room, who, Action::Warp(Place::Bedroom));
+        act(room, who, Action::Warp(place));
+        run(room, reps, 1);
+        let found = reps[who]
+            .view(0.0)
+            .offers
+            .iter()
+            .find(|o| crate::scenario::by_id(&o.scenario).is_some_and(&want))
+            .cloned();
+        if let Some(o) = found {
+            return o;
+        }
+    }
+    panic!("nobody in {place:?} brought that kind of problem");
+}
+
+fn events(r: &mut Replica) -> Vec<Event> {
+    r.take_events()
+}
 #[test]
 fn everyone_starts_alone_in_their_own_bedroom() {
     let (mut room, mut reps) = room_with(&["Ann", "Ben"]);
@@ -71,14 +134,17 @@ fn players_in_the_same_place_see_each_other_and_only_them() {
     act(&mut room, 1, Action::Warp(Place::Gym));
     act(&mut room, 2, Action::Warp(Place::Library));
     run(&mut room, &mut reps, 3);
-    let seen = |r: &Replica| -> Vec<ActorId> { r.view(200.0).others.iter().map(|a| a.id).collect() };
+    let seen = players_seen;
     assert_eq!(seen(&reps[0]), vec![reps[1].you()]);
     assert_eq!(seen(&reps[1]), vec![reps[0].you()]);
     assert!(seen(&reps[2]).is_empty());
     act(&mut room, 1, Action::Warp(Place::Bedroom));
     run(&mut room, &mut reps, 2);
     assert!(seen(&reps[0]).is_empty(), "Ben went home");
-    assert_eq!(reps[1].view(300.0).at().map(|w| w.place), Some(Place::Bedroom));
+    assert_eq!(
+        reps[1].view(300.0).at().map(|w| w.place),
+        Some(Place::Bedroom)
+    );
 }
 
 #[test]
@@ -93,13 +159,15 @@ fn a_warp_lands_inside_the_site_and_says_where() {
         let site = me.at.site();
         assert!(site.contains(me.body.pos), "{place:?}");
         assert!(
-            site.solids.iter().all(|s| s.distance(me.body.pos) > crate::physics::BODY_RADIUS),
+            site.solids
+                .iter()
+                .all(|s| s.distance(me.body.pos) > crate::physics::BODY_RADIUS),
             "{place:?}: landed in furniture at {:?}",
             me.body.pos
         );
     }
-    let notices = reps[0].take_notices();
-    assert!(notices.iter().any(|n| n == "You arrive at the gym."), "{notices:?}");
+    let notices = events(&mut reps[0]);
+    assert!(notices.contains(&Event::Arrived(Place::Gym)), "{notices:?}");
 }
 
 #[test]
@@ -109,11 +177,13 @@ fn furniture_stops_you_like_a_wall() {
     run(&mut room, &mut reps, 1);
     // Straight north from the door, toward the shelves along the far wall.
     for _ in 0..100 {
-        let f = reps[0].input(Vec2::new(1.0, 0.0), 0.0, false).expect("placed");
+        let f = reps[0]
+            .input(Vec2::new(1.0, 0.0), 0.0, false)
+            .expect("placed");
         room.frame(ConnId(1), f.as_bytes()).expect("input");
         run(&mut room, &mut reps, 1);
     }
-    let me = room.actors.values().next().expect("one").body.pos;
+    let me = room.actors[&reps[0].you()].body.pos;
     let site = Where::public(Place::Library).site();
     let shelf = site
         .props
@@ -123,7 +193,11 @@ fn furniture_stops_you_like_a_wall() {
         .filter(|(at, half)| (me.x - at.x).abs() < half.x)
         .map(|(at, half)| at.y - half.y)
         .fold(f32::MAX, f32::min);
-    assert!(me.y < shelf, "walked to {} past a shelf whose front is {shelf}", me.y);
+    assert!(
+        me.y < shelf,
+        "walked to {} past a shelf whose front is {shelf}",
+        me.y
+    );
     assert!(me.y > shelf - 1.0, "stopped short, at {} of {shelf}", me.y);
 }
 
@@ -134,7 +208,9 @@ fn walking_moves_you_and_the_prediction_agrees_with_the_room() {
     run(&mut room, &mut reps, 1);
     let start = reps[0].view(0.0).me.expect("placed").body.pos;
     for _ in 0..20 {
-        let f = reps[0].input(Vec2::new(1.0, 0.0), 0.0, false).expect("placed");
+        let f = reps[0]
+            .input(Vec2::new(1.0, 0.0), 0.0, false)
+            .expect("placed");
         room.frame(ConnId(1), f.as_bytes()).expect("input");
         run(&mut room, &mut reps, 1);
     }
@@ -142,23 +218,33 @@ fn walking_moves_you_and_the_prediction_agrees_with_the_room() {
     let end = reps[0].view(0.0).me.expect("placed").body.pos;
     let walked = end.distance(start);
     assert!(walked > 3.0, "walked {walked} m");
-    let server = room.actors.values().next().expect("one").body.pos;
-    assert!(server.distance(end) < 1e-3, "prediction caught up with the room");
+    let server = room.actors[&reps[0].you()].body.pos;
+    assert!(
+        server.distance(end) < 1e-3,
+        "prediction caught up with the room"
+    );
 }
 
 #[test]
 fn a_reload_resumes_the_same_player_and_the_old_socket_is_replaced() {
-    let (mut room, _) = room_with(&["Ann"]);
-    let you = ActorId(1);
+    let (mut room, reps) = room_with(&["Ann"]);
+    let you = reps[0].you();
     act(&mut room, 0, Action::Warp(Place::Mall));
     let step = room
-        .join(ConnId(9), Replica::hello("Ann", Look::default(), Some(you)).as_bytes())
+        .join(
+            ConnId(9),
+            Replica::hello("Ann", Look::default(), Some(you), &Progress::default()).as_bytes(),
+        )
         .expect("rejoin");
     assert!(step.close.contains(&ConnId(1)));
     let rep = Replica::new(&to(ConnId(9), &step)[0]).expect("welcome");
     assert_eq!(rep.you(), you);
     assert_eq!(room.humans.len(), 1);
-    assert_eq!(room.actors[&you].at.place, Place::Mall, "still where they were");
+    assert_eq!(
+        room.actors[&you].at.place,
+        Place::Mall,
+        "still where they were"
+    );
 }
 
 #[test]
@@ -166,13 +252,235 @@ fn a_full_room_refuses_and_a_dropped_player_goes_after_the_grace() {
     let names: Vec<String> = (0..MAX_PLAYERS).map(|i| format!("P{i}")).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let (mut room, _) = room_with(&names);
-    let step = room.join(ConnId(99), hello("Late").as_bytes()).expect("join");
+    let step = room
+        .join(ConnId(99), hello("Late").as_bytes())
+        .expect("join");
     assert_eq!(step.close, vec![ConnId(99)]);
     room.leave(ConnId(1));
     for _ in 0..GRACE_TICKS {
         room.tick();
     }
     assert_eq!(room.humans.len(), MAX_PLAYERS - 1);
-    let step = room.join(ConnId(100), hello("Late").as_bytes()).expect("join");
+    let step = room
+        .join(ConnId(100), hello("Late").as_bytes())
+        .expect("join");
     assert!(step.close.is_empty(), "a place freed up");
+}
+
+#[test]
+fn townspeople_fill_every_public_place_and_keep_out_of_bedrooms() {
+    let (mut room, mut reps) = room_with(&["Ann"]);
+    run(&mut room, &mut reps, 2);
+    let townsfolk = |r: &Replica| {
+        r.view(0.0)
+            .others
+            .iter()
+            .filter(|a| a.kind == Kind::Townsperson)
+            .count()
+    };
+    assert_eq!(townsfolk(&reps[0]), 0, "nobody else in your bedroom");
+    for place in &Place::ALL[1..] {
+        act(&mut room, 0, Action::Warp(*place));
+        run(&mut room, &mut reps, 2);
+        assert_eq!(townsfolk(&reps[0]), npc::crowd(*place), "{place:?}");
+    }
+}
+
+#[test]
+fn a_problem_comes_from_a_townsperson_in_your_own_place_and_only_to_you() {
+    let (mut room, mut reps) = room_with(&["Ann", "Ben"]);
+    let offer = meet(&mut room, &mut reps, 0, Place::Gym, |_| true);
+    let npc = &room.actors[&offer.npc];
+    assert_eq!(
+        (npc.kind, npc.at),
+        (Kind::Townsperson, Where::public(Place::Gym))
+    );
+    assert!(
+        reps[1].view(0.0).offers.is_empty(),
+        "Ben, still at home, was offered nothing"
+    );
+    act(&mut room, 0, Action::Warp(Place::Bedroom));
+    run(&mut room, &mut reps, 1);
+    assert!(
+        reps[0].view(0.0).offers.is_empty(),
+        "problems stay in their place"
+    );
+}
+
+#[test]
+fn an_important_wrong_answer_costs_its_full_penalty_once_and_the_card_says_why() {
+    let (mut room, mut reps) = room_with(&["Ann"]);
+    let offer = meet(&mut room, &mut reps, 0, Place::Gym, |s| s.important);
+    let s = crate::scenario::by_id(&offer.scenario).expect("known");
+    let wrong = s
+        .choices
+        .iter()
+        .position(|c| c.verdict == Verdict::Wrong)
+        .expect("a wrong answer") as u8;
+    let answer = Action::Answer {
+        npc: offer.npc,
+        choice: wrong,
+    };
+
+    // From across the room, nothing happens.
+    let far = room.actors[&offer.npc].body.pos + Vec2::new(TALK_REACH + 1.0, 0.0);
+    stand_at(&mut room, &mut reps, 0, far);
+    act(&mut room, 0, answer);
+    run(&mut room, &mut reps, 1);
+    assert_eq!(reps[0].progress().expect("sent").journal.len(), 0);
+
+    let before = reps[0].progress().expect("sent").score();
+    let near = room.actors[&offer.npc].body.pos + Vec2::new(1.0, 0.0);
+    stand_at(&mut room, &mut reps, 0, near);
+    assert!(
+        matches!(reps[0].view(0.0).nearby(), Some(crate::replica::Nearby::Talk { npc, .. }) if npc == offer.npc),
+        "the button talks to them"
+    );
+    events(&mut reps[0]);
+    act(&mut room, 0, answer);
+    run(&mut room, &mut reps, 1);
+    let got = events(&mut reps[0]);
+    let Some(Event::Answered(out)) = got.iter().find(|e| matches!(e, Event::Answered(_))) else {
+        panic!("no card: {got:?}");
+    };
+    assert_eq!(
+        (out.scenario.as_str(), out.choice, out.points),
+        (s.id, wrong, -300)
+    );
+    let p = reps[0].progress().expect("sent").clone();
+    let stat_change: i32 = out.stats.iter().map(|(_, d)| d).sum();
+    assert_eq!(p.score(), before - 300 + stat_change * POINTS_PER_STAT);
+    let setback = s.choices[usize::from(wrong)].setback.expect("a setback");
+    assert!(p.set_back(setback.stat), "the setback lasts");
+    assert!(
+        reps[0].view(0.0).offers.iter().all(|o| o.npc != offer.npc),
+        "the offer is gone"
+    );
+
+    // Asking again changes nothing.
+    act(&mut room, 0, answer);
+    run(&mut room, &mut reps, 1);
+    assert_eq!(reps[0].progress().expect("sent").score(), p.score());
+}
+
+#[test]
+fn stats_decide_which_problems_show_up() {
+    let later = |s: &Scenario| s.needs.iter().any(|(_, min)| *min > crate::progress::START);
+    let place = crate::scenario::ALL
+        .iter()
+        .find(|s| later(s))
+        .expect("a scenario that waits on stats")
+        .place;
+    let grown = Progress {
+        stats: Stats {
+            body: 100,
+            iq: 100,
+            eq: 100,
+        },
+        ..Progress::default()
+    };
+    let (mut room, mut reps) = room_with_progress(&[("Ann", Progress::default()), ("Ben", grown)]);
+    let mut met = [false, false];
+    for _ in 0..40 {
+        for who in 0..2 {
+            act(&mut room, who, Action::Warp(Place::Bedroom));
+            act(&mut room, who, Action::Warp(place));
+        }
+        run(&mut room, &mut reps, 1);
+        for who in 0..2 {
+            met[who] |= reps[who]
+                .view(0.0)
+                .offers
+                .iter()
+                .any(|o| crate::scenario::by_id(&o.scenario).is_some_and(later));
+        }
+    }
+    assert_eq!(
+        met,
+        [false, true],
+        "only the grown player meets the harder problems"
+    );
+}
+
+#[test]
+fn a_prop_trains_its_stat_once_a_visit() {
+    let (mut room, mut reps) = room_with(&["Ann"]);
+    act(&mut room, 0, Action::Warp(Place::Gym));
+    run(&mut room, &mut reps, 1);
+    let site = Where::public(Place::Gym).site();
+    let (i, treadmill) = site
+        .props
+        .iter()
+        .enumerate()
+        .find(|(_, q)| q.prop == crate::Prop::Treadmill)
+        .expect("a treadmill");
+    let at = treadmill.reach(site.center).closest(site.spawn) + Vec2::new(0.0, -0.4);
+    stand_at(&mut room, &mut reps, 0, at);
+    let found = reps[0].view(0.0).nearby();
+    assert!(
+        matches!(found, Some(crate::replica::Nearby::Use { prop, stat: Stat::Body, .. }) if usize::from(prop) == i),
+        "{found:?}"
+    );
+
+    let body = |r: &Replica| r.progress().expect("sent").stats.body;
+    let before = body(&reps[0]);
+    act(&mut room, 0, Action::Use(i as u8));
+    run(&mut room, &mut reps, 1);
+    let once = body(&reps[0]);
+    assert!(once > before, "trained");
+    assert_eq!(reps[0].view(0.0).used, &[i as u8]);
+    act(&mut room, 0, Action::Use(i as u8));
+    run(&mut room, &mut reps, 1);
+    assert_eq!(body(&reps[0]), once, "once a visit");
+
+    act(&mut room, 0, Action::Warp(Place::Bedroom));
+    act(&mut room, 0, Action::Warp(Place::Gym));
+    run(&mut room, &mut reps, 1);
+    stand_at(&mut room, &mut reps, 0, at);
+    assert!(reps[0].view(0.0).used.is_empty(), "a new visit");
+    act(&mut room, 0, Action::Use(i as u8));
+    run(&mut room, &mut reps, 1);
+    assert!(body(&reps[0]) > once, "trained again on the next visit");
+
+    // A prop across the room can't be used.
+    let far = site
+        .props
+        .iter()
+        .position(|q| q.prop == crate::Prop::PunchBag)
+        .expect("a punch bag");
+    act(&mut room, 0, Action::Use(far as u8));
+    run(&mut room, &mut reps, 1);
+    assert!(!reps[0].view(0.0).used.contains(&(far as u8)));
+}
+
+#[test]
+fn progress_from_the_browser_is_checked_and_kept_through_a_reload() {
+    let hostile = Progress {
+        stats: Stats {
+            body: 250,
+            iq: 30,
+            eq: 40,
+        },
+        ..Progress::default()
+    };
+    let (mut room, mut reps) = room_with_progress(&[("Ann", hostile)]);
+    run(&mut room, &mut reps, 1);
+    assert_eq!(
+        reps[0].progress().expect("sent").stats.body,
+        crate::progress::MAX_STAT
+    );
+    // A resumed socket keeps what the room holds, not what the hello says.
+    let you = reps[0].you();
+    let step = room
+        .join(
+            ConnId(9),
+            Replica::hello("Ann", Look::default(), Some(you), &Progress::default()).as_bytes(),
+        )
+        .expect("rejoin");
+    let frames = to(ConnId(9), &step);
+    let mut rep = Replica::new(&frames[0]).expect("welcome");
+    for f in &frames[1..] {
+        rep.receive(f, 0.0).expect("frame");
+    }
+    assert_eq!(rep.progress().expect("sent").stats.iq, 30);
 }

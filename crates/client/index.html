@@ -61,6 +61,39 @@
       .toasts li { background: var(--panel); padding: 6px 14px; border-radius: 12px; margin-top: 6px; }
       .hint { position: absolute; bottom: 24px; left: 0; right: 0; text-align: center; color: var(--muted); font-size: 12px; margin: 0; pointer-events: none; }
       .status { position: absolute; bottom: 4px; right: 8px; font-size: 11px; color: var(--muted); }
+      .score { font-weight: 800; font-size: 17px; color: var(--accent); min-width: 70px; }
+      .stats { position: absolute; top: 64px; left: 10px; list-style: none; margin: 0; padding: 8px 12px; display: grid; gap: 4px; background: var(--panel); border-radius: 12px; font-size: 13px; }
+      .stats li { display: grid; grid-template-columns: 38px 90px 26px auto; gap: 6px; align-items: center; }
+      .stats .bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+      .stats .bar i { display: block; height: 100%; background: var(--mint); }
+      .stats li.held .bar i { background: #ff8a7a; }
+      .stats em { color: #ff8a7a; font-style: normal; font-size: 12px; }
+      .nearby { position: absolute; bottom: 110px; left: 50%; transform: translateX(-50%); background: var(--panel); border-color: var(--accent); font-size: 16px; padding: 8px 16px; display: flex; gap: 10px; align-items: center; }
+      kbd { background: var(--accent); color: var(--ink); border-radius: 6px; padding: 0 7px; font: 800 14px var(--round); }
+      .card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow-y: auto; background: var(--panel); border: 2px solid rgba(255, 255, 255, 0.2); padding: 18px 22px; border-radius: 18px; user-select: text; }
+      .card .who { margin: 0; color: var(--muted); font-weight: 700; }
+      .card .flag { display: inline-block; margin: 6px 0 0; background: #ff8a7a; color: var(--ink); padding: 0 8px; border-radius: 8px; font-weight: 800; font-size: 13px; }
+      .card .prompt { font-size: 18px; margin: 10px 0 14px; }
+      .choices { display: grid; gap: 8px; }
+      .choices button { text-align: left; padding: 10px 12px; font-size: 16px; display: flex; gap: 10px; }
+      .choices b { color: var(--accent); }
+      .card h2 { margin: 0; font-size: 26px; }
+      .card.good { border-color: var(--mint); } .card.good h2 { color: var(--mint); }
+      .card.okay { border-color: var(--accent); } .card.okay h2 { color: var(--accent); }
+      .card.wrong { border-color: #ff6a5a; } .card.wrong h2 { color: #ff8a7a; }
+      .card .delta { font-size: 30px; font-weight: 800; margin: 4px 0 10px; }
+      .card.wrong .delta { color: #ff8a7a; } .card.good .delta { color: var(--mint); }
+      .card .you { color: var(--muted); margin: 0 0 8px; }
+      .card .why { font-size: 17px; margin: 0 0 10px; }
+      .changes { list-style: none; padding: 0; margin: 0 0 14px; }
+      .changes .setback { color: #ff8a7a; font-weight: 700; }
+      .journal { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(600px, calc(100vw - 32px)); max-height: calc(100vh - 60px); overflow-y: auto; background: var(--panel); padding: 18px 22px; border-radius: 18px; user-select: text; }
+      .journal h2 { margin: 0 0 10px; }
+      .journal ol { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 10px; }
+      .journal li { border-left: 4px solid var(--muted); padding: 4px 0 4px 12px; }
+      .journal li.good { border-color: var(--mint); } .journal li.okay { border-color: var(--accent); } .journal li.wrong { border-color: #ff6a5a; }
+      .journal p { margin: 2px 0; } .journal .head { display: flex; justify-content: space-between; }
+      .journal .empty { color: var(--muted); }
       @media (pointer: coarse) { .hint { display: none; } }
     </style>
   </head>
