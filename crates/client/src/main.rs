@@ -3,8 +3,6 @@
 #[cfg(target_arch = "wasm32")]
 mod app;
 #[cfg(target_arch = "wasm32")]
-mod assets;
-#[cfg(target_arch = "wasm32")]
 mod collab;
 #[cfg(target_arch = "wasm32")]
 mod debug;
@@ -26,7 +24,7 @@ fn main() {
     {
         html.set_attribute("lang", locale.code()).ok();
     }
-    assets::start();
+    art::fetch();
     leptos::mount::mount_to_body(app::App);
 }
 

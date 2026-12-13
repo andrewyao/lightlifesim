@@ -6,9 +6,9 @@ members = ["crates/game", "crates/server", "crates/art", "crates/client", "crate
 # The renderer shared with lightandseek and lightandexplore.
 # The shared renderer, room shells, and geometry, at v0.5.0. `just link` builds against a sibling
 # checkout instead, for working on both at once.
-lightrender = { git = "https://github.com/andrewyao/lightrender", rev = "5f58e7fd0b744bc9516236a240af7ef2787383ea" }
-lightrooms = { git = "https://github.com/andrewyao/lightrender", rev = "5f58e7fd0b744bc9516236a240af7ef2787383ea" }
-lightmath = { git = "https://github.com/andrewyao/lightrender", rev = "5f58e7fd0b744bc9516236a240af7ef2787383ea" }
+lightrender = { git = "https://github.com/andrewyao/lightrender", rev = "840e60eb67fe43d7790e0b2c1ba5062560b66a53" }
+lightrooms = { git = "https://github.com/andrewyao/lightrender", rev = "840e60eb67fe43d7790e0b2c1ba5062560b66a53" }
+lightmath = { git = "https://github.com/andrewyao/lightrender", rev = "840e60eb67fe43d7790e0b2c1ba5062560b66a53" }
 
 [workspace.package]
 edition = "2024"
