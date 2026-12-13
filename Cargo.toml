@@ -4,7 +4,9 @@ members = ["crates/game", "crates/server", "crates/art", "crates/client", "crate
 
 [workspace.dependencies]
 # The renderer shared with lightandseek and lightandexplore.
-lightrender = { path = "../lightrender/crates/lightrender" }
+# The shared renderer, at v0.2.0. `just link` builds against a sibling
+# checkout instead, for working on both at once.
+lightrender = { git = "https://github.com/andrewyao/lightrender", rev = "21d972c213178ba0d4e2f91288f8e0202e1e3151" }
 
 [workspace.package]
 edition = "2024"

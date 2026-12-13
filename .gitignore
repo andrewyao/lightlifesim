@@ -6,3 +6,5 @@ dist/
 .wrangler/
 crates/cloudflare/build/
 crates/engine/assets/elves.bin
+# `just link`'s local lightrender override.
+.cargo/config.toml
