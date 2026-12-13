@@ -7,9 +7,7 @@ use crate::place::Where;
 
 pub const TICK_HZ: u32 = 20;
 
-/// One socket. The shell numbers them.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub struct ConnId(pub u64);
+pub use lightrooms::ConnId;
 
 /// Anyone in the room who moves: a player or a townsperson.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

@@ -70,20 +70,18 @@ enum Moment {
 }
 
 /// Where frames go.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum To {
-    One(ConnId),
-    All,
-}
+pub use lightrooms::To;
 
 /// What a call into the room produced: frames to send, sockets to close.
-#[derive(Debug, Default)]
-pub struct Step {
-    pub send: Vec<(To, Frame)>,
-    pub close: Vec<ConnId>,
+pub type Step = lightrooms::Step<Frame>;
+
+/// `Step`'s frame builders. A trait, since `Step` is lightrooms'.
+trait Emit {
+    fn one(&mut self, conn: ConnId, msg: &ServerMsg);
+    fn all(&mut self, msg: &ServerMsg);
 }
 
-impl Step {
+impl Emit for Step {
     fn one(&mut self, conn: ConnId, msg: &ServerMsg) {
         self.send.push((To::One(conn), wire::frame(msg)));
     }
@@ -833,3 +831,41 @@ fn offers(h: &Human) -> Vec<Offer> {
 
 #[cfg(test)]
 mod tests;
+
+impl lightrooms::Game for Room {
+    type Frame = Frame;
+    type Error = WireError;
+    const MAX_CLIENT_FRAME: usize = crate::wire::MAX_CLIENT_FRAME;
+
+    fn new(seed: u64) -> Room {
+        Room::new(seed)
+    }
+
+    fn join(&mut self, conn: ConnId, hello: &[u8]) -> Result<Step, WireError> {
+        Room::join(self, conn, hello)
+    }
+
+    fn frame(&mut self, conn: ConnId, bytes: &[u8]) -> Result<Step, WireError> {
+        Room::frame(self, conn, bytes)
+    }
+
+    fn leave(&mut self, conn: ConnId) -> Step {
+        Room::leave(self, conn)
+    }
+
+    fn tick(&mut self) -> Step {
+        Room::tick(self)
+    }
+
+    fn summary(&self) -> lightrooms::rooms::Summary {
+        Room::summary(self)
+    }
+
+    fn is_empty(&self) -> bool {
+        Room::is_empty(self)
+    }
+
+    fn full() -> Frame {
+        crate::rooms::full()
+    }
+}
