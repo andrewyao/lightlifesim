@@ -45,14 +45,14 @@ pub struct Npc {
 
 /// Somebody, at random.
 pub fn look(rng: &mut Rng) -> Look {
-    let pick = |rng: &mut Rng, n: u8| rng.below(u32::from(n)) as u8;
+    let pick = |rng: &mut Rng, n: u8| rng.below(usize::from(n)) as u8;
     Look {
         female: rng.chance(0.5),
         skin: pick(rng, SKIN_TONES),
         hair: pick(rng, HAIR_COLORS),
         hairdo: pick(rng, HAIRDOS),
-        build: Build::ALL[rng.below(4) as usize],
-        style: Style::ALL[rng.below(4) as usize],
+        build: Build::ALL[rng.below(4)],
+        style: Style::ALL[rng.below(4)],
         top: pick(rng, CLOTH_COLORS),
         bottom: pick(rng, CLOTH_COLORS),
     }
@@ -91,7 +91,7 @@ pub fn populate(site: &Site, rng: &mut Rng) -> Vec<(Look, Body, Npc)> {
                 ..Body::default()
             };
             let mind = Mind::Rest {
-                until: rng.below(5 * TICK_HZ),
+                until: rng.below(5 * TICK_HZ as usize) as u32,
             };
             Some((look(rng), body, Npc { home, mind }))
         })
@@ -136,7 +136,7 @@ impl Npc {
             Mind::Stroll { to, until } => {
                 if now >= until || to.distance(body.pos) < 0.3 {
                     self.mind = Mind::Rest {
-                        until: now + TICK_HZ * (2 + rng.below(6)),
+                        until: now + TICK_HZ * (2 + rng.below(6) as u32),
                     };
                     return still;
                 }

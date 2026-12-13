@@ -654,7 +654,7 @@ impl Room {
                 if free.is_empty() {
                     break;
                 }
-                let npc = free.swap_remove(self.rng.below(free.len() as u32) as usize);
+                let npc = free.swap_remove(self.rng.below(free.len()));
                 h.offers.push((npc, s));
             }
         }

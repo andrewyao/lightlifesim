@@ -195,7 +195,7 @@ impl Progress {
             .collect();
         let n = pool.len().min(OFFERS);
         for i in 0..n {
-            let j = i + rng.below((pool.len() - i) as u32) as usize;
+            let j = i + rng.below(pool.len() - i);
             pool.swap(i, j);
         }
         pool.truncate(n);
