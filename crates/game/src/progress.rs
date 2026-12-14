@@ -17,6 +17,8 @@ use crate::scenario::{self, Scenario, Setback, Stat};
 /// Where every stat starts.
 pub const START: u8 = 20;
 pub const MAX_STAT: u8 = 100;
+/// Problems answered to go up a level.
+pub const PER_LEVEL: usize = 3;
 /// Score per stat point grown.
 pub const POINTS_PER_STAT: i32 = 10;
 /// A stat's gain from one activity, before diminishing.
@@ -142,6 +144,17 @@ impl Progress {
             .filter_map(|e| Some(e.choice()?.verdict.points(e.scenario()?.important)))
             .sum();
         grown * POINTS_PER_STAT + answered
+    }
+
+    /// How much you have lived through: one level for every
+    /// [`PER_LEVEL`] problems answered, however well.
+    pub fn level(&self) -> usize {
+        1 + self.journal.len() / PER_LEVEL
+    }
+
+    /// Problems still to answer to reach the next level.
+    pub fn to_next_level(&self) -> usize {
+        PER_LEVEL - self.journal.len() % PER_LEVEL
     }
 
     pub fn answered(&self, id: &str) -> bool {
@@ -360,6 +373,24 @@ pub fn activity_near(site: &Site, pos: Vec2, used: &[u8]) -> Option<(u8, Stat, &
 mod tests {
     use super::*;
     use crate::scenario::{ALL, Verdict};
+
+    #[test]
+    fn level_counts_problems_answered_not_how_well() {
+        let answer_all = |verdict| {
+            let mut p = Progress::default();
+            for s in ALL.iter().take(2 * PER_LEVEL) {
+                let i = s.choices.iter().position(|c| c.verdict == verdict).unwrap_or(0);
+                p.answer(s, i as u8);
+            }
+            p
+        };
+        assert_eq!(Progress::default().level(), 1);
+        assert_eq!(Progress::default().to_next_level(), PER_LEVEL);
+        let (good, wrong) = (answer_all(Verdict::Good), answer_all(Verdict::Wrong));
+        assert_eq!(good.level(), 3);
+        assert_eq!(wrong.level(), 3);
+        assert!(good.score() > wrong.score());
+    }
 
     fn important_with_wrong() -> (&'static Scenario, u8) {
         let s = ALL

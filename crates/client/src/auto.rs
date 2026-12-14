@@ -1,4 +1,4 @@
-//! Auto mode: takes you from one townsperson's problem to the next, walking
+//! The Next button: takes you to the next townsperson with a problem, walking
 //! up to them and going on to the next place when no one here has one.
 //! You still answer every problem yourself.
 
@@ -23,7 +23,7 @@ pub enum Step {
     Done,
 }
 
-/// What auto mode does next. `answered` is a townsperson you just
+/// What Next does now. `answered` is a townsperson you just
 /// answered: until the room drops them from your offers, wait.
 pub fn next(view: &ViewState<'_>, answered: Option<ActorId>) -> Step {
     let Some(me) = view.me else {

@@ -7,6 +7,7 @@ pub mod furniture;
 pub mod gait;
 pub mod i18n;
 pub mod input;
+pub mod music;
 pub mod probe;
-pub mod rooms;
+pub mod sound;
 pub mod street;

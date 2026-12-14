@@ -1,147 +1,85 @@
-//! The sync shell: one WebSocket per attempt, binary `game` frames, and a
-//! fresh `Replica` per socket.
-//!
-//! The first frame on each socket is the room's Welcome, which builds the
-//! replica. Every Hello after the first carries the id the room gave this
-//! tab, kept in `sessionStorage` so a reload resumes the same avatar while a
-//! second tab of the same room joins as a new player. A duplicated tab copies
-//! that storage, so when the room says another socket took the player over,
-//! this tab drops the id and rejoins as someone new instead of taking it back.
+//! The room, in this tab: a `game::Room` with you its only player, and your
+//! `Replica` of it, talking in the same bytes a server would carry.
 
-use game::{ActorId, Frame, Hello, Look, PlayerId, Progress, Replica, WireError};
-use lightrooms::client::{Link, Resume};
-pub use lightrooms::client::{Socket, go_home, rooms_url, url};
+use std::cell::RefCell;
+use std::collections::VecDeque;
 
-/// This game's keys in `sessionStorage`.
-const APP: &str = "lifesim";
+use game::{ConnId, Event, Frame, Hello, Look, PlayerId, Progress, Replica, Room, Step};
 
-/// Leaves a line for the home page to show once.
-pub fn leave_notice(text: &str) {
-    lightrooms::client::leave_notice(APP, text);
-}
-
-/// The line a room left for the home page, if any. Reading it clears it.
-pub fn take_notice() -> Option<String> {
-    lightrooms::client::take_notice(APP)
-}
-
-/// What one server frame did.
-#[derive(Debug)]
-pub enum Got {
-    /// A Welcome built a new replica.
-    Welcome,
-    /// The server runs its limit of rooms and would not start this one.
-    Full,
-    Frame,
-}
+/// Your one connection to the room.
+const YOU: ConnId = ConnId(1);
 
 #[derive(Debug)]
 pub struct Session {
-    pub room: String,
-    pub name: String,
     pub look: Look,
-    /// What the room last said of your progress, or what this browser
-    /// kept: sent with every hello.
+    /// What the room last said of your progress, or what this browser kept.
     pub progress: Progress,
-    pub player: PlayerId,
-    replica: Option<Replica>,
-    resume: Option<ActorId>,
-    link: Link,
-    pub leaving: bool,
+    room: RefCell<Room>,
+    replica: Replica,
+    /// What the room said and the replica has yet to hear.
+    inbox: RefCell<VecDeque<Frame>>,
 }
 
 impl Session {
-    pub fn new(
-        room: String,
-        name: String,
-        look: Look,
-        player: PlayerId,
-        progress: Progress,
-    ) -> Session {
-        Session {
-            resume: Resume::new(APP, &room).load().map(ActorId),
-            room,
+    pub fn new(seed: u64, name: &str, look: Look, player: PlayerId, progress: Progress) -> Session {
+        let mut room = Room::new(seed);
+        let hello = Replica::hello(&Hello {
             name,
             look,
             player,
+            progress: &progress,
+            resume: None,
+        });
+        let mut frames = room
+            .join(YOU, hello.as_bytes())
+            .expect("the room takes its own hello")
+            .send
+            .into_iter()
+            .map(|(_, f)| f);
+        let welcome = frames.next().expect("the room welcomes you first");
+        let replica = Replica::new(welcome.as_bytes()).expect("a welcome");
+        Session {
+            look,
             progress,
-            replica: None,
-            link: Link::default(),
-            leaving: false,
+            room: RefCell::new(room),
+            replica,
+            inbox: RefCell::new(frames.collect()),
         }
     }
 
-    pub fn replica(&self) -> Option<&Replica> {
-        self.replica.as_ref()
+    pub fn replica(&self) -> &Replica {
+        &self.replica
     }
 
-    pub fn replica_mut(&mut self) -> Option<&mut Replica> {
-        self.replica.as_mut()
+    pub fn replica_mut(&mut self) -> &mut Replica {
+        &mut self.replica
     }
 
-    pub fn attach(&mut self, socket: Socket) {
-        self.link.attach(socket);
-        self.replica = None;
-    }
-
-    /// Says hello with this browser's name and look.
-    pub fn opened(&self) {
-        if let Some(s) = self.link.socket() {
-            s.send(
-                Replica::hello(&Hello {
-                    name: &self.name,
-                    look: self.look,
-                    player: self.player,
-                    progress: &self.progress,
-                    resume: self.resume,
-                })
-                .as_bytes(),
-            );
-        }
-    }
-
-    pub fn receive(&mut self, bytes: &[u8], now_ms: f64) -> Result<Got, WireError> {
-        match &mut self.replica {
-            None if game::rooms::is_full(bytes) => {
-                self.leaving = true;
-                Ok(Got::Full)
-            }
-            None => {
-                let r = Replica::new(bytes)?;
-                self.resume = Some(r.you());
-                Resume::new(APP, &self.room).save(r.you().0);
-                self.replica = Some(r);
-                self.link.welcomed();
-                Ok(Got::Welcome)
-            }
-            Some(r) => {
-                r.receive(bytes, now_ms)?;
-                if r.replaced() {
-                    self.resume = None;
-                }
-                Ok(Got::Frame)
-            }
-        }
-    }
-
-    /// Tells the room this player is gone for good, and stops reconnecting.
-    pub fn leave(&mut self) {
-        self.send(&Replica::leave());
-        self.leaving = true;
-        self.resume = None;
-        Resume::new(APP, &self.room).forget();
-    }
-
-    /// Sends once welcomed; earlier frames are dropped.
     pub fn send(&self, f: &Frame) {
-        if let (Some(_), Some(s)) = (&self.replica, self.link.socket()) {
-            s.send(f.as_bytes());
-        }
+        let step = self
+            .room
+            .borrow_mut()
+            .frame(YOU, f.as_bytes())
+            .expect("the room reads its own frames");
+        self.post(step);
     }
 
-    /// The socket is gone. Returns how long to wait before the next try.
-    pub fn closed(&mut self) -> u32 {
-        self.replica = None;
-        self.link.closed()
+    /// Runs the room one tick, gives the replica everything the room said
+    /// since the last, and returns what it heard.
+    pub fn tick(&mut self, now_ms: f64) -> Vec<Event> {
+        let step = self.room.get_mut().tick();
+        self.post(step);
+        for f in self.inbox.get_mut().drain(..) {
+            self.replica
+                .receive(f.as_bytes(), now_ms)
+                .expect("the replica reads its room's frames");
+        }
+        self.replica.take_events()
+    }
+
+    fn post(&self, step: Step) {
+        self.inbox
+            .borrow_mut()
+            .extend(step.send.into_iter().map(|(_, f)| f));
     }
 }

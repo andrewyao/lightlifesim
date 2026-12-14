@@ -1,7 +1,7 @@
 //! Whole sessions, headless: `Room` and `Replica` talking in bytes.
 
 use super::*;
-use crate::model::{Emote, Expression, Phrase, PlayerId};
+use crate::model::{Emote, Expression, Phrase, PlayerId, SKIN_TONES};
 use crate::progress::{POINTS_PER_STAT, Stats};
 use crate::replica::{Event, Hello, Replica};
 use crate::scenario::{Stat, Verdict};
@@ -682,7 +682,7 @@ fn joining_a_player_takes_you_to_their_place_but_never_into_their_bedroom() {
 }
 
 #[test]
-fn walking_somewhere_takes_thirty_seconds_standing_still() {
+fn walking_somewhere_takes_seven_seconds_standing_still() {
     let (mut room, mut reps) = room_with(&["Ann"]);
     let at = |r: &Replica| r.view(0.0).at().expect("placed");
     run(&mut room, &mut reps, 1);
@@ -692,7 +692,7 @@ fn walking_somewhere_takes_thirty_seconds_standing_still() {
     run(&mut room, &mut reps, 1);
     let trip = reps[0].trip().expect("on the way");
     assert_eq!((trip.to, trip.by), (Place::Gym, Way::Walk));
-    assert!((trip.until_ms - trip.from_ms - 30_000.0).abs() < 100.0);
+    assert!((trip.until_ms - trip.from_ms - 7_000.0).abs() < 100.0);
     // Pushing forward the whole way gets you nowhere: you wait.
     for _ in 0..Way::Walk.ticks() - 2 {
         let f = reps[0]
@@ -722,7 +722,7 @@ fn a_high_enough_score_makes_the_trip_faster_and_a_rejoin_keeps_the_way() {
     };
     assert!(fast.score() >= Way::Scooter.needs());
     let by = Way::best(fast.score());
-    assert!(by.seconds() < Way::Walk.seconds());
+    assert!(by.ticks() < Way::Walk.ticks());
     let (mut room, mut reps) = room_with_progress(&[("Ann", fast)]);
     run(&mut room, &mut reps, 1);
     act(&mut room, 0, Action::Warp(Place::Gym));
@@ -819,5 +819,25 @@ fn a_reload_halfway_there_picks_the_walk_up_halfway() {
     let trip = rep.trip().expect("still on the way");
     assert_eq!(trip.to, Place::Mall);
     assert!((trip.done(now) - 0.5).abs() < 0.01, "{}", trip.done(now));
-    assert_eq!(trip.left(now), Way::Walk.seconds() / 2);
+    assert_eq!(trip.left(now), (Way::Walk.seconds() / 2.0).ceil() as u32);
+}
+
+#[test]
+fn you_dress_up_in_your_bedroom_and_nowhere_else() {
+    let (mut room, mut reps) = room_with(&["Ann"]);
+    let look = |r: &Replica| r.view(0.0).me.expect("placed").look;
+    let red = Look {
+        female: true,
+        top: 3,
+        skin: SKIN_TONES + 2,
+        ..Look::default()
+    };
+    act(&mut room, 0, Action::Dress(red));
+    run(&mut room, &mut reps, 1);
+    assert_eq!(look(&reps[0]), red.sanitized());
+    assert_eq!(look(&reps[0]).skin, 2, "held to the palette");
+    go(&mut room, 0, Place::Gym);
+    act(&mut room, 0, Action::Dress(Look::default()));
+    run(&mut room, &mut reps, 1);
+    assert_eq!(look(&reps[0]), red.sanitized(), "not in the gym");
 }

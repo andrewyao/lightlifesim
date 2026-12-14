@@ -18,7 +18,7 @@ const ORIGIN: Vec2 = Vec2::new(-5000.0, 0.0);
 
 /// Sidewalk to sidewalk, a walk's length: you cover it at walking pace.
 pub fn length() -> f32 {
-    WALK_SPEED * Way::Walk.seconds() as f32
+    WALK_SPEED * Way::Walk.seconds()
 }
 
 /// Where you are `done` (0 to 1) of the way along, facing up the street.
@@ -359,7 +359,7 @@ mod tests {
     fn you_walk_the_street_at_walking_pace_from_one_end_to_the_other() {
         let (start, end) = (body(0.0).pos, body(1.0).pos);
         let seconds = start.distance(end) / WALK_SPEED;
-        assert!((seconds - Way::Walk.seconds() as f32).abs() < 1e-3);
+        assert!((seconds - Way::Walk.seconds()).abs() < 1e-3);
         assert!(end.y > start.y, "up the street, the way you face");
     }
 

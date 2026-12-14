@@ -6,7 +6,6 @@
 //! - `jump()` jumps on the next tick.
 //! - `act(json)` sends an `Action`, written as serde JSON, e.g.
 //!   `'{"Warp":"Gym"}'`.
-//! - `leave()` leaves for the home page.
 
 use client::input::Script;
 use client::probe;
@@ -19,8 +18,8 @@ use crate::play::{Shared, now_ms};
 
 fn state(sh: &Shared) -> JsValue {
     let p = sh.borrow();
-    let view = p.session.replica().map(|r| r.view(now_ms()));
-    let probe = probe::probe(view.as_ref(), p.controls.intent().1, &p.gpu_status);
+    let view = p.session.replica().view(now_ms());
+    let probe = probe::probe(Some(&view), p.controls.intent().1, &p.gpu_status);
     let json = serde_json::to_string(&probe).unwrap_or_default();
     JSON::parse(&json).unwrap_or(JsValue::NULL)
 }
@@ -72,11 +71,6 @@ pub fn install(sh: &Shared) {
             }
         });
     set(&hook, "act", c.as_ref());
-    c.forget();
-
-    let s = sh.clone();
-    let c = Closure::<dyn Fn()>::new(move || crate::play::leave_room(&s));
-    set(&hook, "leave", c.as_ref());
     c.forget();
 
     set(&window, "__lifesim", &hook);

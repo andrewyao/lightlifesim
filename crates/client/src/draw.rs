@@ -77,13 +77,13 @@ pub fn figure_of(look: Look, feet: Vec3, yaw: f32, pose: Pose) -> Figure {
 }
 
 /// How much taller than the figures were baked (`lightrender::AVATAR_HEIGHT`)
-/// people stand: about 1.6 m, a 14 year old.
-pub const PERSON_SCALE: f32 = 1.63;
+/// people stand: about 1.5 m, a 12 year old.
+pub const PERSON_SCALE: f32 = 1.52;
 
-/// The kit's bodies are grown superheroes. A teenager has a bigger head
+/// The kit's bodies are grown superheroes. A 12 year old has a bigger head
 /// for their size, narrower shoulders, and far less muscle.
-const TEEN_HEAD: f32 = 1.12;
-const TEEN_SHOULDERS: f32 = 0.78;
+const KID_HEAD: f32 = 1.2;
+const KID_SHOULDERS: f32 = 0.74;
 
 /// White trainers, and dark shoes.
 const TRAINERS: [f32; 3] = [0.88, 0.88, 0.86];
@@ -148,8 +148,8 @@ pub fn paint_of(look: Look) -> Paint {
             Build::Athletic => [1.05, 1.12],
             Build::Heavy => [1.25, 1.2],
         },
-        head: TEEN_HEAD,
-        shoulders: TEEN_SHOULDERS,
+        head: KID_HEAD,
+        shoulders: KID_SHOULDERS,
     }
 }
 
@@ -328,10 +328,20 @@ impl Frame {
     }
 }
 
+/// How much of a figure a portrait shows.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Shot {
+    /// Head to toe: the avatar maker's preview.
+    Full,
+    /// Just the head: beside your stats.
+    Head,
+}
+
 /// A look standing alone in a bedroom, turned `yaw` from facing you, and
-/// the camera that sees it head to toe: the avatar maker's preview.
+/// the camera that sees as much of it as `shot` says.
 pub fn portrait(
     look: Look,
+    shot: Shot,
     yaw: f32,
     gaits: &mut Gaits,
     now: f64,
@@ -360,11 +370,15 @@ pub fn portrait(
         used: &[],
     };
     gaits.update(view.me.iter(), now);
+    let (height, pitch, distance) = match shot {
+        Shot::Full => (0.52, 0.12, 1.25),
+        Shot::Head => (0.93, -0.25, 0.3),
+    };
     let camera = OrbitCamera {
-        target: feet(body) + Vec3::Y * 0.52 * PERSON_SCALE,
+        target: feet(body) + Vec3::Y * height * PERSON_SCALE,
         yaw: std::f32::consts::PI,
-        pitch: 0.12,
-        distance: 1.25 * PERSON_SCALE,
+        pitch,
+        distance: distance * PERSON_SCALE,
     }
     .view(aspect);
     let frame = paint(&view, gaits, camera.eye);

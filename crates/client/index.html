@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
     <title>LifeSim</title>
-    <meta name="description" content="A life simulator for teens: go to school, the gym, the library, the mall, the park, or a party, and make choices that shape who you become." />
+    <meta name="description" content="A life simulator for kids: go to school, the gym, the library, the mall, the park, or a party, and make choices that shape who you become." />
     <meta name="theme-color" content="#1d2440" />
     <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
@@ -51,20 +51,17 @@
       .note { color: var(--muted); }
       .swatch { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 2px solid transparent; }
       .swatch.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--ink) inset; }
+      .steps { gap: 10px; align-items: center; }
+      .steps .start { flex: 1; margin: 18px 0; }
+      .steps > button:not(.start) { padding: 12px 18px; font-size: 16px; }
       .start { display: block; width: 100%; margin: 18px 0; padding: 12px; font-size: 18px; background: var(--accent); color: var(--ink); border: none; font-weight: 700; }
-      .refused { color: #ff8a7a; min-height: 1.2em; }
-      .rooms { list-style: none; padding: 0; }
-      .rooms li { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
-      .room-name { font-weight: 700; }
-      .rooms .join { margin-left: auto; }
-      .center { position: absolute; inset: 0; display: grid; place-items: center; font-size: 18px; }
+      .greet { font-size: 28px; margin: 24px 0 0; }
       .topbar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; background: var(--panel); padding: 6px 10px 6px 16px; border-radius: 14px; }
       .place { font-weight: 800; font-size: 17px; }
       .go { background: var(--accent); color: var(--ink); border: none; font-weight: 700; }
-      .players { position: absolute; top: 64px; right: 10px; list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-      .players li { background: var(--panel); padding: 3px 10px; border-radius: 10px; font-size: 13px; color: var(--muted); }
-      .players li.here { color: var(--mint); }
-      .players li.away { opacity: 0.5; }
+      .topbar .icon { padding: 2px 6px; font-size: 17px; line-height: 1.2; background: none; border-color: transparent; }
+      .topbar .icons { display: flex; gap: 2px; }
+      .topbar .icon.off { opacity: 0.4; text-decoration: line-through; }
       .warp { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--panel); padding: 18px 22px; border-radius: 18px; text-align: center; min-width: 300px; }
       .warp h2 { margin: 0 0 12px; }
       .trip { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); background: var(--panel); padding: 8px 10px 8px 18px; border-radius: 999px; display: flex; gap: 14px; align-items: center; white-space: nowrap; }
@@ -76,10 +73,18 @@
       .places b { color: var(--accent); }
       .toasts { position: absolute; bottom: 60px; left: 50%; transform: translateX(-50%); list-style: none; padding: 0; margin: 0; text-align: center; }
       .toasts li { background: var(--panel); padding: 6px 14px; border-radius: 12px; margin-top: 6px; }
-      .hint { position: absolute; bottom: 24px; left: 0; right: 0; text-align: center; color: var(--muted); font-size: 12px; margin: 0; pointer-events: none; }
-      .status { position: absolute; bottom: 4px; right: 8px; font-size: 11px; color: var(--muted); }
+      .help-panel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow-y: auto; background: var(--panel); padding: 18px 22px; border-radius: 18px; }
+      .help-panel h2 { margin: 0 0 12px; }
+      .help-panel dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; align-items: center; margin: 0 0 14px; }
+      .help-panel dt { text-align: right; white-space: nowrap; }
+      .help-panel dd { margin: 0; }
+      .status { position: absolute; top: 64px; right: 10px; font-size: 11px; color: var(--muted); text-align: right; pointer-events: none; }
+      .status .perf { font-variant-numeric: tabular-nums; color: var(--paper); }
       .score { font-weight: 800; font-size: 17px; color: var(--accent); min-width: 70px; }
       .stats { position: absolute; top: 64px; left: 10px; list-style: none; margin: 0; padding: 8px 12px; display: grid; gap: 4px; background: var(--panel); border-radius: 12px; font-size: 13px; }
+      .stats li.me { display: flex; gap: 10px; align-items: center; margin-bottom: 2px; }
+      .stats .head { width: 48px; height: 48px; border-radius: 50%; background: #0003; border: 2px solid var(--accent); }
+      .stats .level { font-weight: 800; font-size: 17px; color: var(--accent); }
       .stats li { display: grid; grid-template-columns: 38px 90px 26px auto; gap: 6px; align-items: center; }
       .stats .bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
       .stats .bar i { display: block; height: 100%; background: var(--mint); }
@@ -119,12 +124,28 @@
       .phrases, .emotes { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
       .phrases b { color: var(--accent); margin-right: 6px; }
       .emotes .icon { font-size: 18px; margin-right: 6px; }
-      .players li { display: flex; gap: 8px; align-items: center; }
-      .players li.friend { color: #ffd76a; }
-      .players .meter { width: 40px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
-      .players .meter i { display: block; height: 100%; background: #ffd76a; }
-      .players .join { padding: 1px 8px; font-size: 12px; }
-      @media (pointer: coarse) { .hint { display: none; } }
+      .dresser { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(680px, calc(100vw - 24px)); max-height: calc(100vh - 40px); overflow-y: auto; background: var(--panel); padding: 16px 20px; border-radius: 18px; }
+      .dresser h2 { margin: 0 0 4px; }
+      .row.end { justify-content: flex-end; }
+      .next { position: absolute; right: 24px; bottom: 24px; display: flex; gap: 8px; align-items: center; background: var(--accent); color: var(--ink); border: none; font-weight: 800; font-size: 17px; padding: 10px 18px; border-radius: 999px; box-shadow: 0 3px 10px #0006; }
+      .next:hover { background: #ffc46e; }
+      .next.on { box-shadow: 0 0 0 4px rgba(255, 181, 71, 0.45); }
+      .joystick { display: none; position: absolute; left: 24px; bottom: 24px; width: 120px; height: 120px; border-radius: 50%; background: rgba(20, 26, 48, 0.45); border: 2px solid rgba(255, 255, 255, 0.35); touch-action: none; }
+      .joystick .knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%; background: rgba(244, 241, 234, 0.85); box-shadow: 0 2px 6px #0006; pointer-events: none; }
+      @media (max-width: 720px) {
+        .topbar { left: 8px; right: 8px; transform: none; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 6px 8px; }
+        .topbar button { white-space: nowrap; }
+        .stats, .status { top: 118px; }
+      }
+      @media (pointer: coarse) {
+        .help, .help-panel { display: none; }
+        .joystick { display: block; }
+        .next { width: 84px; height: 84px; padding: 0; flex-direction: column; justify-content: center; gap: 0; font-size: 14px; }
+        .next .arrow { font-size: 28px; line-height: 1; }
+        .nearby { bottom: 160px; }
+        .toasts { bottom: 210px; width: calc(100vw - 32px); }
+        .say { bottom: 160px; }
+      }
     </style>
   </head>
   <body></body>

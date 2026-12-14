@@ -398,5 +398,13 @@ pub fn prop_instances(q: &Placed, center: Vec2, out: &mut Vec<Instance>) {
             [0.8, 0.74, 0.6],
             Concrete,
         ),
+        Prop::Door => {
+            put(Box, [0.0, 1.0, 0.0], [0.9, 2.0, 0.06], WOOD, Wood);
+            for x in [-0.49, 0.49] {
+                put(Box, [x, 1.04, 0.0], [0.08, 2.08, 0.1], WHITE, Plain);
+            }
+            put(Box, [0.0, 2.06, 0.0], [1.06, 0.08, 0.1], WHITE, Plain);
+            put(Sphere, [0.33, 1.0, -0.06], [0.08, 0.08, 0.08], METAL, Metal);
+        }
     }
 }

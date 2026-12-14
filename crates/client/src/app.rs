@@ -1,16 +1,14 @@
-//! The Leptos chrome around the engine's canvas: the home page, where you
-//! pick a name, a look, and a room, and the room's HUD and warp menu.
+//! The Leptos chrome around the engine's canvas: the start screen, where
+//! you say your name, and the game's HUD, panels, and touch controls.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::time::Duration;
 
-use client::draw::{CLOTH, HAIR, SKIN};
+use client::draw::{CLOTH, HAIR, SKIN, Shot};
 use client::i18n::{self, Locale, t, tf};
 use client::input::Key;
-use client::rooms;
-use game::rooms::Listing;
+use client::sound::Cue;
 use game::scenario::{Stat, Verdict};
 use game::{Action, Build, Emote, Expression, Look, Phrase, Place, Progress, Style, Vec2};
 use leptos::ev;
@@ -18,16 +16,25 @@ use leptos::html;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use wasm_bindgen::JsCast;
-use wasm_bindgen_futures::JsFuture;
 use web_sys::{Element, KeyboardEvent, MouseEvent, PointerEvent};
 
-use crate::collab::{self, Session};
+use crate::collab::Session;
 use crate::debug;
-use crate::play::{self, Card, Play, Screen, Shared, Ui};
+use crate::play::{self, Card, Play, Shared, Ui};
 use crate::preview::Preview;
 use crate::store;
 
 type Sv = StoredValue<Shared, LocalStorage>;
+
+/// What fills the page.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum Screen {
+    /// Say your name, filled in with the last one played.
+    Name,
+    /// Someone new: boy or girl, skin, and build, set once for good.
+    Make,
+    Game,
+}
 
 fn css(c: [f32; 3]) -> String {
     format!(
@@ -44,26 +51,14 @@ fn typing_into(e: &KeyboardEvent) -> bool {
         .is_some_and(|el| matches!(el.tag_name().as_str(), "INPUT" | "TEXTAREA" | "SELECT"))
 }
 
-fn pointer_locked() -> bool {
-    web_sys::window()
-        .and_then(|w| w.document())
-        .and_then(|d| d.pointer_lock_element())
-        .is_some()
-}
-
-fn unlock() {
-    if let Some(d) = web_sys::window().and_then(|w| w.document()) {
-        d.exit_pointer_lock();
-    }
+fn tap(sv: Sv) {
+    sv.with_value(|sh| sh.borrow().audio.play(Cue::Tap));
 }
 
 fn open_warp(ui: Ui, open: bool) {
     // No leaving in the middle of a problem.
     if open && matches!(ui.card.get_untracked(), Some(Card::Ask { .. })) {
         return;
-    }
-    if open {
-        unlock();
     }
     ui.warp.set(open);
 }
@@ -74,7 +69,6 @@ fn interact(sv: Sv, ui: Ui) {
         return;
     }
     if let Some(card) = sv.with_value(|sh| sh.borrow().interact()) {
-        unlock();
         ui.warp.set(false);
         ui.card.set(Some(card));
     }
@@ -96,16 +90,39 @@ fn answer(sv: Sv, ui: Ui, choice: usize) {
     ui.card.set(None);
 }
 
-fn open_journal(ui: Ui, open: bool) {
-    if open {
-        unlock();
+/// Next: off to the next townsperson with a problem.
+fn press_next(sv: Sv, ui: Ui) {
+    if ui.card.with_untracked(Option::is_some) {
+        return;
     }
-    ui.journal.set(open);
+    tap(sv);
+    ui.warp.set(false);
+    ui.next.set(true);
+}
+
+/// Closes what your answer did and heads straight to the next problem.
+fn told_next(sv: Sv, ui: Ui) {
+    ui.card.set(None);
+    press_next(sv, ui);
+}
+
+fn open_dress(ui: Ui) {
+    ui.warp.set(false);
+    ui.say.set(false);
+    ui.dress.set(true);
+}
+
+/// Audio may only start from a gesture, so every key and press wakes it.
+fn wake(sv: Sv) {
+    sv.with_value(|sh| sh.borrow_mut().audio.wake());
 }
 
 fn on_key(sv: Sv, ui: Ui, e: &KeyboardEvent, down: bool) {
     if typing_into(e) {
         return;
+    }
+    if down {
+        wake(sv);
     }
     let code = e.code();
     if let Some(k) = Key::of_code(&code) {
@@ -123,6 +140,12 @@ fn on_key(sv: Sv, ui: Ui, e: &KeyboardEvent, down: bool) {
     if !down || e.repeat() {
         return;
     }
+    if ui.dress.get_untracked() {
+        if code == "Escape" {
+            ui.dress.set(false);
+        }
+        return;
+    }
     let digit = code
         .strip_prefix("Digit")
         .and_then(|d| d.parse::<usize>().ok());
@@ -134,11 +157,13 @@ fn on_key(sv: Sv, ui: Ui, e: &KeyboardEvent, down: bool) {
             return;
         }
         Some(Card::Told(_)) => {
-            if matches!(
-                code.as_str(),
-                "Enter" | "Escape" | "Space" | "KeyF" | "KeyE"
-            ) {
-                ui.card.set(None);
+            match code.as_str() {
+                "Enter" | "Space" | "KeyN" => {
+                    e.prevent_default();
+                    told_next(sv, ui);
+                }
+                "Escape" | "KeyF" | "KeyE" => ui.card.set(None),
+                _ => {}
             }
             return;
         }
@@ -150,11 +175,19 @@ fn on_key(sv: Sv, ui: Ui, e: &KeyboardEvent, down: bool) {
             open_warp(ui, !ui.warp.get_untracked());
         }
         "KeyF" | "KeyE" => interact(sv, ui),
-        "KeyJ" => open_journal(ui, !ui.journal.get_untracked()),
-        "KeyO" => toggle_auto(ui),
+        "KeyN" | "Enter" => {
+            e.prevent_default();
+            press_next(sv, ui);
+        }
+        "KeyJ" => ui.journal.set(!ui.journal.get_untracked()),
         "KeyT" => open_say(ui, !ui.say.get_untracked()),
         "KeyH" => express(sv, ui, Expression::Emote(Emote::HighFive)),
+        "Slash" => ui.help.set(!ui.help.get_untracked()),
         "Escape" => {
+            if ui.help.get_untracked() {
+                ui.help.set(false);
+                return;
+            }
             if !ui.warp.get_untracked()
                 && !ui.journal.get_untracked()
                 && !ui.say.get_untracked()
@@ -185,7 +218,6 @@ fn on_key(sv: Sv, ui: Ui, e: &KeyboardEvent, down: bool) {
 
 fn open_say(ui: Ui, open: bool) {
     if open {
-        unlock();
         ui.warp.set(false);
     }
     ui.say.set(open);
@@ -201,16 +233,13 @@ fn warp(sv: Sv, ui: Ui, place: Place) {
     ui.warp.set(false);
 }
 
-fn toggle_auto(ui: Ui) {
-    ui.auto.update(|on| *on = !*on);
-}
-
 fn stay(sv: Sv) {
     sv.with_value(|sh| sh.borrow().act(Action::Stay));
 }
 
+/// A mouse dragged with any button held turns the camera.
 fn on_mouse(sv: Sv, e: &MouseEvent) {
-    if !pointer_locked() && e.buttons() & 2 == 0 {
+    if e.buttons() == 0 {
         return;
     }
     let (dx, dy) = (f64::from(e.movement_x()), f64::from(e.movement_y()));
@@ -222,55 +251,22 @@ fn on_mouse(sv: Sv, e: &MouseEvent) {
     });
 }
 
-/// A finger on the screen: the left half is a stick that walks, the right
-/// half turns the camera as it drags.
-#[derive(Copy, Clone, Debug)]
-enum Finger {
-    Stick { from: (f64, f64) },
-    Turn { last: (f64, f64) },
-}
-
-/// How far, in CSS pixels, a stick pushes to full pace.
-const STICK_REACH: f64 = 60.0;
+/// A press that moves further than this many CSS pixels is a drag to look,
+/// not a click.
+const CLICK_SLOP: i32 = 8;
 
 #[component]
 pub fn App() -> impl IntoView {
-    let hash = web_sys::window()
-        .and_then(|w| w.location().hash().ok())
-        .unwrap_or_default();
-    let hash_change = window_event_listener(ev::hashchange, move |_| {
-        if let Some(w) = web_sys::window() {
-            let _ = w.location().reload();
+    store::adopt_old_save();
+    let screen = RwSignal::new(Screen::Name);
+    // Only going in to play swaps the page: the start screens share one.
+    let playing = Memo::new(move |_| screen.get() == Screen::Game);
+    move || {
+        if playing.get() {
+            view! { <Game/> }.into_any()
+        } else {
+            view! { <Start screen/> }.into_any()
         }
-    });
-    on_cleanup(move || hash_change.remove());
-    match rooms::room_from_hash(&hash) {
-        Some(room) if !store::name().is_empty() => view! { <RoomView room/> }.into_any(),
-        Some(room) => view! { <Home pending=Some(room)/> }.into_any(),
-        None => view! { <Home pending=None/> }.into_any(),
-    }
-}
-
-const LIST_EVERY: Duration = Duration::from_secs(3);
-
-async fn fetch_listing() -> Option<Listing> {
-    let window = web_sys::window()?;
-    let resp = JsFuture::from(window.fetch_with_str(&collab::rooms_url()))
-        .await
-        .ok()?
-        .dyn_into::<web_sys::Response>()
-        .ok()?;
-    if !resp.ok() {
-        return None;
-    }
-    let text = JsFuture::from(resp.text().ok()?).await.ok()?.as_string()?;
-    serde_json::from_str(&text).ok()
-}
-
-fn go_to(room: &str) {
-    if let Some(w) = web_sys::window() {
-        let _ = w.location().set_hash(room);
-        let _ = w.location().reload();
     }
 }
 
@@ -335,55 +331,24 @@ fn hairdos(female: bool) -> Vec<(u8, &'static str)> {
         .collect()
 }
 
-/// Pick a name and a look, then a room.
+/// Asks your name, then has someone new make themselves, then plays.
 #[component]
-fn Home(pending: Option<String>) -> impl IntoView {
+fn Start(screen: RwSignal<Screen>) -> impl IntoView {
     let name = RwSignal::new(store::name());
-    let look = RwSignal::new(store::look());
-    let listing = RwSignal::new(None::<Listing>);
-    let unreachable = RwSignal::new(false);
-    let draft = RwSignal::new(String::new());
-    let refused = RwSignal::new(collab::take_notice());
-    let refresh = move || {
-        spawn_local(async move {
-            let got = fetch_listing().await;
-            unreachable.set(got.is_none());
-            if got.is_some() {
-                listing.set(got);
-            }
-        });
-    };
-    refresh();
-    if let Ok(poll) = set_interval_with_handle(refresh, LIST_EVERY) {
-        on_cleanup(move || poll.clear());
-    }
+    let look = RwSignal::new(Look::default());
     let ready = move || !name.get().trim().is_empty();
-    let enter = move |room: String| {
+    let next = move || {
         let n = name.get_untracked().trim().to_owned();
         if n.is_empty() {
-            refused.set(Some(t("Pick a name first.").into()));
             return;
         }
-        store::set_name(&n);
-        store::set_look(&look.get_untracked());
-        go_to(&room);
-    };
-    let create = move || {
-        let typed = rooms::clean_room(&draft.get_untracked());
-        let room = if typed.is_empty() {
-            rooms::random_room((js_sys::Math::random() * 10_000.0) as u32)
+        if store::known(&n) {
+            store::sign_in(&n);
+            screen.set(Screen::Game);
         } else {
-            typed
-        };
-        match listing
-            .get_untracked()
-            .and_then(|l| rooms::create_blocked(&l, &room))
-        {
-            Some(why) => refused.set(Some(why)),
-            None => enter(room),
+            screen.set(Screen::Make);
         }
     };
-
     view! {
         <main class="app home">
             <section class="lobby" data-testid="home">
@@ -391,8 +356,7 @@ fn Home(pending: Option<String>) -> impl IntoView {
                     {Locale::ALL.into_iter().map(|l| view! {
                         <button class="small" class:on=i18n::current() == l
                             on:click=move |_| {
-                                store::set_name(name.get_untracked().trim());
-                                store::set_look(&look.get_untracked());
+                                store::remember(&name.get_untracked());
                                 store::set_locale(l);
                                 if let Some(w) = web_sys::window() {
                                     w.location().reload().ok();
@@ -402,106 +366,194 @@ fn Home(pending: Option<String>) -> impl IntoView {
                     }).collect_view()}
                 </div>
                 <h1>"LifeSim"</h1>
-                <p class="note">{t("Go to school, the gym, the library, the mall, the park, or a party. What you do there, and the choices you make, shape who you become.")}</p>
-                <label class="row">
-                    <span class="label">{t("Your name")}</span>
-                    <input
-                        data-testid="name"
-                        maxlength="24"
-                        prop:value=move || name.get()
-                        on:input=move |e| name.set(event_target_value(&e))
-                    />
-                </label>
-                <div class="row">
-                    <span class="label">{t("You are")}</span>
-                    <button class:on=move || !look.get().female on:click=move |_| look.update(|l| l.female = false)>{t("A boy")}</button>
-                    <button class:on=move || look.get().female on:click=move |_| look.update(|l| l.female = true)>{t("A girl")}</button>
-                </div>
-                <div class="maker">
-                    <Preview look/>
-                    <div class="picks">
-                        <Swatches label=t("Skin") colors=&SKIN look field=|l| &mut l.skin/>
-                        <Swatches label=t("Hair") colors=&HAIR look field=|l| &mut l.hair/>
-                        <Choices label=t("Hairstyle") look
-                            options=Signal::derive(move || hairdos(look.get().female))
-                            get=|l| l.hairdo set=|l, v| l.hairdo = v/>
-                        <Choices label=t("Build") look
-                            options=Signal::derive(|| Build::ALL.into_iter().zip([t("Slim"), t("Average"), t("Athletic"), t("Heavy")]).collect())
-                            get=|l| l.build set=|l, v| l.build = v/>
-                        <Choices label=t("Clothes") look
-                            options=Signal::derive(|| Style::ALL.into_iter().zip([t("Casual"), t("Sporty"), t("Hoodie"), t("Preppy")]).collect())
-                            get=|l| l.style set=|l, v| l.style = v/>
-                        <Swatches label=t("Top") colors=&CLOTH look field=|l| &mut l.top/>
-                        <Swatches label=t("Bottoms") colors=&CLOTH look field=|l| &mut l.bottom/>
-                    </div>
-                </div>
-                {pending.map(|room| {
-                    let r = room.clone();
-                    view! {
-                        <button class="start" data-testid="enter" disabled=move || !ready()
-                            on:click=move |_| enter(r.clone())>
-                            {tf("Enter #{room}", &[("room", &room)])}
-                        </button>
-                    }
-                })}
-                <h2>{t("New room")}</h2>
-                <form class="row" on:submit=move |e: ev::SubmitEvent| { e.prevent_default(); create(); }>
-                    <input
-                        data-testid="new-room"
-                        maxlength="64"
-                        placeholder=t("room name (optional)")
-                        prop:value=move || draft.get()
-                        on:input=move |e| draft.set(event_target_value(&e))
-                    />
-                    <button type="submit" data-testid="create" disabled=move || !ready()>{t("Create")}</button>
-                </form>
-                <p class="refused" data-testid="home-refused">{move || refused.get()}</p>
-                <h2 data-testid="room-count">
-                    {move || listing.get().map_or_else(|| t("Rooms").into(), |l| rooms::count_line(&l))}
-                </h2>
-                <ul class="rooms" data-testid="rooms">
-                    {move || {
-                        let rooms = listing.get().map(|l| l.rooms).unwrap_or_default();
-                        if rooms.is_empty() {
-                            let text = if unreachable.get() { t("Can't reach the server.") } else { t("No rooms yet. Create one.") };
-                            return view! { <li class="note">{text}</li> }.into_any();
-                        }
-                        rooms.into_iter().map(|r| {
-                            let line = rooms::room_line(&r);
-                            let n = r.name.clone();
-                            view! {
-                                <li>
-                                    <span class="room-name">{format!("#{}", r.name)}</span>
-                                    <span class="note">{line}</span>
-                                    <button class="join" data-testid="join" disabled=move || !ready()
-                                        on:click=move |_| enter(n.clone())>{t("Join")}</button>
-                                </li>
+                {move || match screen.get() {
+                    Screen::Make => view! {
+                        <h2 class="greet" data-testid="greet">{tf("Hi, {name}!", &[("name", &name.get_untracked().trim().to_owned())])}</h2>
+                        <p class="note">{t("Make yourself. You can change your hair and clothes later in your bedroom, but not these.")}</p>
+                        <Maker look parts=Parts::Body/>
+                        <div class="row steps">
+                            <button data-testid="back" on:click=move |_| screen.set(Screen::Name)>{t("Back")}</button>
+                            <button class="start" data-testid="next" on:click=move |_| {
+                                store::create(&name.get_untracked(), look.get_untracked());
+                                screen.set(Screen::Game);
+                            }>{t("Next")}</button>
+                        </div>
+                    }.into_any(),
+                    _ => view! {
+                        <p class="note">{t("Go to school, the gym, the library, the mall, the park, or a party. What you do there, and the choices you make, shape who you become.")}</p>
+                        <form on:submit=move |e: ev::SubmitEvent| { e.prevent_default(); next(); }>
+                            <label class="row">
+                                <span class="label">{t("Your name")}</span>
+                                <input
+                                    data-testid="name"
+                                    maxlength="24"
+                                    autofocus
+                                    prop:value=move || name.get()
+                                    on:input=move |e| name.set(event_target_value(&e))
+                                />
+                            </label>
+                            {
+                                let others = store::names();
+                                (others.len() > 1).then(|| view! {
+                                    <div class="row" data-testid="names">
+                                        {others.into_iter().map(|n| {
+                                            let (pick, set) = (n.clone(), n.clone());
+                                            view! {
+                                                <button type="button" class="small"
+                                                    class:on=move || name.get().trim().eq_ignore_ascii_case(&pick)
+                                                    on:click=move |_| name.set(set.clone())
+                                                >{n}</button>
+                                            }
+                                        }).collect_view()}
+                                    </div>
+                                })
                             }
-                        }).collect_view().into_any()
-                    }}
-                </ul>
+                            <button type="submit" class="start" data-testid="play" disabled=move || !ready()>{t("Next")}</button>
+                        </form>
+                    }.into_any(),
+                }}
             </section>
         </main>
     }
 }
 
-/// One room: the canvas, the socket, and the HUD.
+/// Which parts of a look a maker offers.
+#[derive(Copy, Clone, PartialEq, Eq)]
+enum Parts {
+    /// Boy or girl, skin, and build: chosen once, when you start.
+    Body,
+    /// Hair and clothes: changed in your bedroom whenever you like.
+    Wardrobe,
+}
+
+/// Picks for some parts of a look, beside a live preview of it.
 #[component]
-fn RoomView(room: String) -> impl IntoView {
+fn Maker(look: RwSignal<Look>, parts: Parts) -> impl IntoView {
+    let picks = match parts {
+        Parts::Body => view! {
+            <div class="row">
+                <span class="label">{t("You are")}</span>
+                <button data-testid="boy" class:on=move || !look.get().female on:click=move |_| look.update(|l| l.female = false)>{t("A boy")}</button>
+                <button data-testid="girl" class:on=move || look.get().female on:click=move |_| look.update(|l| l.female = true)>{t("A girl")}</button>
+            </div>
+            <Swatches label=t("Skin") colors=&SKIN look field=|l| &mut l.skin/>
+            <Choices label=t("Build") look
+                options=Signal::derive(|| Build::ALL.into_iter().zip([t("Slim"), t("Average"), t("Athletic"), t("Heavy")]).collect())
+                get=|l| l.build set=|l, v| l.build = v/>
+        }.into_any(),
+        Parts::Wardrobe => view! {
+            <Swatches label=t("Hair") colors=&HAIR look field=|l| &mut l.hair/>
+            <Choices label=t("Hairstyle") look
+                options=Signal::derive(move || hairdos(look.get().female))
+                get=|l| l.hairdo set=|l, v| l.hairdo = v/>
+            <Choices label=t("Clothes") look
+                options=Signal::derive(|| Style::ALL.into_iter().zip([t("Casual"), t("Sporty"), t("Hoodie"), t("Preppy")]).collect())
+                get=|l| l.style set=|l, v| l.style = v/>
+            <Swatches label=t("Top") colors=&CLOTH look field=|l| &mut l.top/>
+            <Swatches label=t("Bottoms") colors=&CLOTH look field=|l| &mut l.bottom/>
+        }.into_any(),
+    };
+    view! {
+        <div class="maker">
+            <Preview look shot=Shot::Full/>
+            <div class="picks">{picks}</div>
+        </div>
+    }
+}
+
+/// The avatar maker over your bedroom. Saving wears the look at once.
+#[component]
+fn Dresser(sv: Sv, ui: Ui) -> impl IntoView {
+    let look = RwSignal::new(sv.with_value(|sh| sh.borrow().session.look));
+    view! {
+        <section class="dresser" data-testid="dresser">
+            <h2>{t("Dress up")}</h2>
+            <Maker look parts=Parts::Wardrobe/>
+            <div class="row end">
+                <button class="small" on:click=move |_| ui.dress.set(false)>{t("Cancel")}</button>
+                <button class="go" data-testid="dress-save" on:click=move |_| {
+                    sv.with_value(|sh| sh.borrow_mut().dress(look.get_untracked()));
+                    ui.dress.set(false);
+                }>{t("Save")}</button>
+            </div>
+        </section>
+    }
+}
+
+/// The stick bottom left on a touch screen: its knob follows your thumb,
+/// held to the ring, and walks you as far as it is pushed.
+#[component]
+fn Joystick(sv: Sv) -> impl IntoView {
+    let ring = NodeRef::<html::Div>::new();
+    let knob = RwSignal::new((0.0_f64, 0.0_f64));
+    let held = StoredValue::new(None::<i32>);
+    let push = move |e: &PointerEvent| {
+        let Some(el) = ring.get_untracked() else {
+            return;
+        };
+        let r = el.get_bounding_client_rect();
+        let reach = r.width() / 2.0;
+        let dx = f64::from(e.client_x()) - (r.left() + reach);
+        let dy = f64::from(e.client_y()) - (r.top() + reach);
+        let k = (reach / dx.hypot(dy).max(1.0)).min(1.0);
+        let (dx, dy) = (dx * k, dy * k);
+        knob.set((dx, dy));
+        let mv = Vec2::new((-dy / reach) as f32, (dx / reach) as f32);
+        sv.with_value(|sh| sh.borrow_mut().controls.stick(Some(mv)));
+    };
+    let down = move |e: PointerEvent| {
+        e.prevent_default();
+        if let Some(el) = ring.get_untracked() {
+            el.set_pointer_capture(e.pointer_id()).ok();
+        }
+        held.set_value(Some(e.pointer_id()));
+        push(&e);
+    };
+    let moved = move |e: PointerEvent| {
+        if held.get_value() == Some(e.pointer_id()) {
+            push(&e);
+        }
+    };
+    let up = move |e: PointerEvent| {
+        if held.get_value() == Some(e.pointer_id()) {
+            held.set_value(None);
+            knob.set((0.0, 0.0));
+            sv.with_value(|sh| sh.borrow_mut().controls.stick(None));
+        }
+    };
+    view! {
+        <div class="joystick" data-testid="joystick" node_ref=ring
+            on:pointerdown=down on:pointermove=moved on:pointerup=up on:pointercancel=up>
+            <div class="knob" style=move || {
+                let (x, y) = knob.get();
+                format!("transform: translate({x:.0}px, {y:.0}px)")
+            }></div>
+        </div>
+    }
+}
+
+/// The game: the canvas, the room in this tab, and the HUD.
+#[component]
+fn Game() -> impl IntoView {
     let ui = Ui::new();
+    let seed = (js_sys::Math::random() * f64::from(u32::MAX)) as u64;
     let session = Session::new(
-        room.clone(),
-        store::name(),
+        seed,
+        &store::name(),
         store::look(),
         store::player(),
         store::progress(),
     );
     let sh: Shared = Rc::new(RefCell::new(Play::new(ui, session)));
     let sv: Sv = StoredValue::new_local(sh);
+    // The Play press that brought you here is the gesture audio needs.
+    wake(sv);
     let canvas = NodeRef::<html::Canvas>::new();
     let started = StoredValue::new(false);
-    let fingers: StoredValue<BTreeMap<i32, Finger>, LocalStorage> =
+    // Each finger turning the camera, and where it was last.
+    let fingers: StoredValue<BTreeMap<i32, (f64, f64)>, LocalStorage> =
         StoredValue::new_local(BTreeMap::new());
+    let pressed = StoredValue::new((0, 0));
 
     Effect::new(move |_| {
         let Some(el) = canvas.get() else { return };
@@ -528,144 +580,143 @@ fn RoomView(room: String) -> impl IntoView {
             gpu_sh.borrow_mut().gpu_status = status;
             play::sync(&gpu_sh);
         });
-        play::connect(&sh);
         debug::install(&sh);
-        play::animate(sh);
+        play::run(sh);
     });
 
     let keys = window_event_listener(ev::keydown, move |e| on_key(sv, ui, &e, true));
     let keys_up = window_event_listener(ev::keyup, move |e| on_key(sv, ui, &e, false));
+    let press = window_event_listener(ev::pointerdown, move |_| wake(sv));
     let blur = window_event_listener(ev::blur, move |_| {
         sv.with_value(|sh| sh.borrow_mut().controls.release_keys());
     });
     on_cleanup(move || {
         keys.remove();
         keys_up.remove();
+        press.remove();
         blur.remove();
     });
 
-    let lock = move |_: MouseEvent| {
-        if ui.screen.get_untracked() == Screen::Game
-            && !ui.warp.get_untracked()
-            && !ui.busy()
-            && let Some(c) = canvas.get_untracked()
-        {
-            c.request_pointer_lock();
+    let down = move |e: PointerEvent| {
+        pressed.set_value((e.client_x(), e.client_y()));
+        if e.pointer_type() == "touch" {
+            let at = (f64::from(e.client_x()), f64::from(e.client_y()));
+            fingers.update_value(|f| {
+                f.insert(e.pointer_id(), at);
+            });
         }
     };
-    let touch_down = move |e: PointerEvent| {
-        if e.pointer_type() != "touch" {
-            return;
-        }
+    let moved = move |e: PointerEvent| {
         let at = (f64::from(e.client_x()), f64::from(e.client_y()));
-        let width = web_sys::window()
-            .and_then(|w| w.inner_width().ok())
-            .and_then(|v| v.as_f64())
-            .unwrap_or(1000.0);
-        let finger = if at.0 < width / 2.0 {
-            Finger::Stick { from: at }
-        } else {
-            Finger::Turn { last: at }
+        let Some(last) = fingers.with_value(|f| f.get(&e.pointer_id()).copied()) else {
+            return;
         };
+        sv.with_value(|sh| sh.borrow_mut().controls.turn(at.0 - last.0, at.1 - last.1));
         fingers.update_value(|f| {
-            f.insert(e.pointer_id(), finger);
+            f.insert(e.pointer_id(), at);
         });
     };
-    let touch_move = move |e: PointerEvent| {
-        let at = (f64::from(e.client_x()), f64::from(e.client_y()));
-        let Some(finger) = fingers.with_value(|f| f.get(&e.pointer_id()).copied()) else {
-            return;
-        };
-        sv.with_value(|sh| {
-            let mut p = sh.borrow_mut();
-            match finger {
-                Finger::Stick { from } => {
-                    let dx = ((at.0 - from.0) / STICK_REACH).clamp(-1.0, 1.0) as f32;
-                    let dy = ((at.1 - from.1) / STICK_REACH).clamp(-1.0, 1.0) as f32;
-                    p.controls.stick(Some(Vec2::new(-dy, dx)));
-                }
-                Finger::Turn { last } => {
-                    p.controls.turn(at.0 - last.0, at.1 - last.1);
-                    fingers.update_value(|f| {
-                        f.insert(e.pointer_id(), Finger::Turn { last: at });
-                    });
-                }
-            }
-        });
-    };
-    let touch_up = move |e: PointerEvent| {
-        if let Some(Finger::Stick { .. }) = fingers.with_value(|f| f.get(&e.pointer_id()).copied())
-        {
-            sv.with_value(|sh| sh.borrow_mut().controls.stick(None));
-        }
+    let up = move |e: PointerEvent| {
         fingers.update_value(|f| {
             f.remove(&e.pointer_id());
         });
     };
+    let click = move |e: MouseEvent| {
+        let (x, y) = pressed.get_value();
+        if (e.client_x() - x).abs() + (e.client_y() - y).abs() > CLICK_SLOP || ui.busy() {
+            return;
+        }
+        let Some(c) = canvas.get_untracked() else {
+            return;
+        };
+        let fx = e.client_x() as f32 / c.client_width().max(1) as f32;
+        let fy = e.client_y() as f32 / c.client_height().max(1) as f32;
+        if sv.with_value(|sh| sh.borrow().on_door(fx, fy)) {
+            tap(sv);
+            open_warp(ui, true);
+        }
+    };
 
-    let room_label = room.clone();
     view! {
         <main class="app">
             <canvas
                 node_ref=canvas
                 class="stage"
                 data-testid="stage"
-                on:click=lock
+                on:click=click
                 on:mousemove=move |e: MouseEvent| on_mouse(sv, &e)
                 on:contextmenu=move |e: MouseEvent| e.prevent_default()
-                on:pointerdown=touch_down
-                on:pointermove=touch_move
-                on:pointerup=touch_up
-                on:pointercancel=touch_up
+                on:pointerdown=down
+                on:pointermove=moved
+                on:pointerup=up
+                on:pointercancel=up
             ></canvas>
-            {move || match ui.screen.get() {
-                Screen::Connecting => view! {
-                    <section class="center" data-testid="connecting">
-                        {tf("Connecting to #{room}…", &[("room", &room_label)])}
-                    </section>
-                }.into_any(),
-                Screen::Game => view! { <Hud sv ui/> }.into_any(),
-            }}
+            <Hud sv ui/>
             <ul class="toasts" data-testid="toasts">
                 {move || ui.toasts.get().into_iter().map(|t| view! { <li>{t.text}</li> }).collect_view()}
             </ul>
             <footer class="status" data-testid="gpu-status">
-                {move || format!("#{room} · GPU {}", ui.gpu.get())}
+                <div class="perf" data-testid="perf">{move || ui.perf.get()}</div>
+                {move || format!("GPU {}", ui.gpu.get())}
             </footer>
         </main>
     }
 }
 
-/// Where you are, who else is in the room, and the way to go elsewhere.
+/// Where you are, your stats, the panels, and the buttons that move you on.
 #[component]
 fn Hud(sv: Sv, ui: Ui) -> impl IntoView {
     let place = move || ui.hud.get().map(|h| h.place);
     let hud = move || ui.hud.get();
-    // Auto mode opens cards too: free the pointer to click an answer.
-    Effect::new(move |_| {
-        if ui.card.with(Option::is_some) {
-            unlock();
-        }
-    });
+    let toggle_sound = move |_| {
+        sv.with_value(|sh| {
+            let mut p = sh.borrow_mut();
+            let on = !p.audio.sound_on();
+            p.set_sound(on);
+        });
+    };
+    let toggle_music = move |_| {
+        sv.with_value(|sh| {
+            let mut p = sh.borrow_mut();
+            let on = !p.audio.music_on();
+            p.set_music(on);
+        });
+    };
     view! {
         <header class="topbar">
             <span class="place" data-testid="place">{move || place().map(|p| t(p.name()))}</span>
             <span class="score" data-testid="score" title=t("Your score")>
                 {move || hud().map(|h| format!("★ {}", h.score))}
             </span>
-            <button class="small" data-testid="say-open" on:click=move |_| open_say(ui, !ui.say.get_untracked())>{t("💬 Say (T)")}</button>
-            <button class="small" data-testid="journal-open" on:click=move |_| open_journal(ui, true)>{t("Journal (J)")}</button>
-            <button class="small auto" class:on=move || ui.auto.get() data-testid="auto" aria-pressed=move || ui.auto.get().to_string()
-                title=t("Auto takes you from problem to problem. You still answer each one.")
-                on:click=move |_| toggle_auto(ui)>
-                {move || if ui.auto.get() { t("Auto: on (O)") } else { t("Auto: off (O)") }}
-            </button>
+            {move || (place() == Some(Place::Bedroom)).then(|| view! {
+                <button class="small" data-testid="dress" on:click=move |_| open_dress(ui)>"👕 "{t("Dress up")}</button>
+            })}
+            <button class="small" data-testid="say-open" on:click=move |_| open_say(ui, !ui.say.get_untracked())>{t("💬 Say")}</button>
+            <button class="small" data-testid="journal-open" on:click=move |_| ui.journal.set(true)>{t("Journal")}</button>
             <button class="go" data-testid="go" on:click=move |_| open_warp(ui, !ui.warp.get_untracked())>
-                {t("Go to… (G)")}
+                {t("Go to…")}
             </button>
-            <button class="small" on:click=move |_| sv.with_value(play::leave_room)>{t("Leave")}</button>
+            <button class="small help" data-testid="help" aria-pressed=move || ui.help.get().to_string()
+                on:click=move |_| ui.help.set(!ui.help.get_untracked())>{t("Help")}</button>
+            <span class="icons">
+            <button class="icon" class:off=move || !ui.sound.get() data-testid="sound" title=t("Sound")
+                aria-pressed=move || ui.sound.get().to_string() on:click=toggle_sound>
+                {move || if ui.sound.get() { "🔊" } else { "🔇" }}
+            </button>
+            <button class="icon" class:off=move || !ui.music.get() data-testid="music" title=t("Music")
+                aria-pressed=move || ui.music.get().to_string() on:click=toggle_music>
+                "🎵"
+            </button>
+            </span>
         </header>
         <ul class="stats" data-testid="stats">
+            <li class="me">
+                <Preview look=Signal::derive(move || hud().map(|h| h.look).unwrap_or_default()) shot=Shot::Head/>
+                <span class="level" data-testid="level"
+                    title=move || hud().map(|h| tf("{n} more problems to the next level", &[("n", &h.to_next_level)]))>
+                    {move || hud().map(|h| tf("Level {n}", &[("n", &h.level)]))}
+                </span>
+            </li>
             {move || hud().map(|h| Stat::ALL.into_iter().map(|s| {
                 let v = h.stats.get(s);
                 let held = h.setbacks.iter().find(|b| b.stat == s).map(|b| b.times);
@@ -679,7 +730,7 @@ fn Hud(sv: Sv, ui: Ui) -> impl IntoView {
                 }
             }).collect_view())}
         </ul>
-        {move || hud().and_then(|h| h.nearby).filter(|_| ui.card.get().is_none() && !ui.journal.get() && ui.trip.get().is_none()).map(|label| view! {
+        {move || hud().and_then(|h| h.nearby).filter(|_| ui.card.get().is_none() && !ui.journal.get() && !ui.dress.get() && ui.trip.get().is_none()).map(|label| view! {
             <button class="nearby" data-testid="nearby" on:click=move |_| interact(sv, ui)>
                 <kbd>"F"</kbd>
                 {label}
@@ -716,34 +767,11 @@ fn Hud(sv: Sv, ui: Ui) -> impl IntoView {
                         >
                             <span class="icon">{e.icon()}</span>
                             {t(e.name())}
-                            {(e == Emote::HighFive).then_some(" (H)")}
                         </button>
                     }).collect_view()}
                 </div>
             </section>
         </Show>
-        <ul class="players" data-testid="players">
-            {move || ui.hud.get().map(|h| h.players).unwrap_or_default().into_iter().map(|p| {
-                let id = p.id;
-                let meter = (u32::from(p.points) * 100 / u32::from(game::progress::FRIENDS_AT)).min(100);
-                view! {
-                    <li class:here=p.here class:away=!p.online class:friend=p.friends>
-                        <span class="who">
-                            {p.friends.then_some("💛 ")}
-                            {format!("{} · {}", p.name, if p.place == Place::Bedroom { t("at home") } else { t(p.place.name()) })}
-                        </span>
-                        {(!p.friends && p.points > 0).then(|| view! {
-                            <span class="meter" title=t("Friendship")><i style=format!("width: {meter}%")></i></span>
-                        })}
-                        {p.joinable.then(|| view! {
-                            <button class="small join" on:click=move |_| {
-                                sv.with_value(|sh| sh.borrow().act(Action::Join(id)));
-                            }>{t("Join")}</button>
-                        })}
-                    </li>
-                }
-            }).collect_view()}
-        </ul>
         {move || ui.trip.get().map(|trip| view! {
             <section class="trip" data-testid="trip">
                 <div>
@@ -754,7 +782,7 @@ fn Hud(sv: Sv, ui: Ui) -> impl IntoView {
                         </p>
                     })}
                 </div>
-                <button class="small" data-testid="stay" on:click=move |_| stay(sv)>{t("Stay here (Esc)")}</button>
+                <button class="small" data-testid="stay" on:click=move |_| stay(sv)>{t("Stay here")}</button>
             </section>
         })}
         <Show when=move || ui.warp.get()>
@@ -775,7 +803,20 @@ fn Hud(sv: Sv, ui: Ui) -> impl IntoView {
                 <button class="small" on:click=move |_| ui.warp.set(false)>{t("Close")}</button>
             </section>
         </Show>
-        <p class="hint">{t("WASD walk · mouse turns (click to look) · F talk or use · T say · H high five · J journal · G go somewhere")}</p>
+        <Show when=move || ui.dress.get()>
+            <Dresser sv ui/>
+        </Show>
+        <Joystick sv/>
+        <button class="next" class:on=move || ui.next.get() data-testid="next"
+            title=t("Takes you to the next person with a problem. You answer it yourself.")
+            disabled=move || ui.card.with(Option::is_some)
+            on:click=move |_| press_next(sv, ui)>
+            <span class="arrow">"➜"</span>
+            <span>{t("Next")}</span>
+        </button>
+        <Show when=move || ui.help.get()>
+            <Help ui/>
+        </Show>
     }
 }
 
@@ -845,11 +886,43 @@ fn CardView(sv: Sv, ui: Ui) -> impl IntoView {
                             </li>
                         })}
                     </ul>
-                    <button class="go" data-testid="card-close" on:click=move |_| ui.card.set(None)>{t("Got it")}</button>
+                    <button class="go" data-testid="card-close" on:click=move |_| told_next(sv, ui)>{t("Next")}" ➜"</button>
                 </section>
             }.into_any())
         }
     }
+    }
+}
+
+/// The keyboard keys, for players with one.
+#[component]
+fn Help(ui: Ui) -> impl IntoView {
+    let keys: [(&str, &str); 13] = [
+        ("WASD / ↑ ↓ ← →", t("Walk")),
+        ("Space", t("Jump")),
+        ("N / Enter", t("Next person with a problem")),
+        ("F / E", t("Talk or use")),
+        ("1 – 9", t("Pick an answer, a place, or a phrase")),
+        ("T", t("Say something")),
+        ("H", t("High five")),
+        ("J", t("Journal")),
+        ("G / Tab", t("Go somewhere")),
+        ("Esc", t("Close, or stay here")),
+        ("?", t("Show or hide these keys")),
+        ("", t("Drag to look around")),
+        ("", t("Click the door to go out")),
+    ];
+    view! {
+        <section class="help-panel" data-testid="help-panel">
+            <h2>{t("Keys")}</h2>
+            <dl>
+                {keys.into_iter().map(|(k, what)| view! {
+                    <dt>{(!k.is_empty()).then(|| view! { <kbd>{k}</kbd> })}</dt>
+                    <dd>{what}</dd>
+                }).collect_view()}
+            </dl>
+            <button class="small" on:click=move |_| ui.help.set(false)>{t("Close")}</button>
+        </section>
     }
 }
 
@@ -886,7 +959,7 @@ fn Journal(ui: Ui) -> impl IntoView {
                     })
                 }).collect_view()}
             </ol>
-            <button class="small" on:click=move |_| ui.journal.set(false)>{t("Close (J)")}</button>
+            <button class="small" on:click=move |_| ui.journal.set(false)>{t("Close")}</button>
         </section>
     }
 }

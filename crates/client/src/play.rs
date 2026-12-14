@@ -1,37 +1,44 @@
-//! The running app: the session, the controls, the camera, the GPU, and the
-//! signals the Leptos chrome reads.
+//! The running app: the session, the controls, the camera, the GPU, the
+//! speakers, and the signals the Leptos chrome reads.
 //!
-//! Frames are applied in the socket handler, which also pumps the 50 ms
-//! input clock, so a background tab whose rAF is throttled still tracks the
-//! room. rAF only draws.
+//! One 50 ms clock runs the room, pumped from rAF and from a timer besides,
+//! so a background tab whose rAF is throttled still keeps time. rAF draws.
 
 use client::i18n::{t, tf};
 use std::cell::{Cell, RefCell};
-use std::rc::{Rc, Weak};
+use std::collections::VecDeque;
+use std::rc::Rc;
 use std::time::Duration;
 
 use client::auto;
 use client::draw;
 use client::gait::Gaits;
-use client::input::{Controls, Ticker};
+use client::input::{Controls, TICK_MS, Ticker};
+use client::music::Mood;
+use client::sound::{self, Cue};
 use game::scenario::{Scenario, Setback, Stat};
 use game::{
-    Action, ActorId, Event, Expression, Nearby, Outcome, Place, Progress, Replica, Stats, Vec2,
-    ViewState,
+    Action, ActorId, Event, Expression, Look, Nearby, Outcome, Place, Progress, Prop, Replica,
+    Site, Stats, Vec2, ViewState,
 };
 use leptos::prelude::*;
 use web_sys::HtmlCanvasElement;
 
-use crate::collab::{Got, Session, Socket};
+use crate::audio::Audio;
+use crate::collab::Session;
 
 pub type Shared = Rc<RefCell<Play>>;
 
 const TOAST_MS: f64 = 4000.0;
-/// Auto mode lets you look round a place this long before it moves on.
-const AUTO_LOOK_MS: f64 = 1500.0;
+/// Next lets you look round a place this long before it moves on.
+const NEXT_LOOK_MS: f64 = 1500.0;
 const MAX_DPR: f64 = 2.0;
 /// The HUD refreshes at most this often.
 const HUD_EVERY_MS: f64 = 150.0;
+/// Walking this close to your bedroom door asks where to go.
+const DOOR_REACH: f32 = 1.3;
+/// A click this close to the door, in fractions of the screen, opens it.
+const DOOR_CLICK: f32 = 0.08;
 
 pub fn now_ms() -> f64 {
     web_sys::window()
@@ -39,32 +46,10 @@ pub fn now_ms() -> f64 {
         .map_or(0.0, |p| p.now())
 }
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum Screen {
-    Connecting,
-    Game,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct Toast {
     pub text: String,
     pub until_ms: f64,
-}
-
-/// Another player in the room, and where they are.
-#[derive(Clone, Debug, PartialEq)]
-pub struct PlayerView {
-    pub id: ActorId,
-    pub name: String,
-    pub place: Place,
-    /// In the same place as you.
-    pub here: bool,
-    pub online: bool,
-    /// Your friendship points with them.
-    pub points: u8,
-    pub friends: bool,
-    /// Somewhere public that isn't where you are: you can go to them.
-    pub joinable: bool,
 }
 
 /// Words or an emote over someone's head, placed as fractions of the
@@ -92,8 +77,10 @@ pub fn bubble_text(what: Expression) -> String {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hud {
     pub place: Place,
-    pub players: Vec<PlayerView>,
     pub score: i32,
+    pub level: usize,
+    pub to_next_level: usize,
+    pub look: game::Look,
     pub stats: Stats,
     pub setbacks: Vec<Setback>,
     /// What the interact button would do here, said for its label.
@@ -115,8 +102,9 @@ pub enum Card {
 /// Plain copies of app state for the chrome.
 #[derive(Copy, Clone, Debug)]
 pub struct Ui {
-    pub screen: RwSignal<Screen>,
     pub gpu: RwSignal<String>,
+    /// Frames a second and triangles a frame, for the corner.
+    pub perf: RwSignal<String>,
     pub hud: RwSignal<Option<Hud>>,
     pub toasts: RwSignal<Vec<Toast>>,
     /// The list of places to warp to is open.
@@ -129,8 +117,16 @@ pub struct Ui {
     pub bubbles: RwSignal<Vec<Bubble>>,
     /// The trip you are on, if any.
     pub trip: RwSignal<Option<TripView>>,
-    /// Auto mode is on: it takes you from problem to problem.
-    pub auto: RwSignal<bool>,
+    /// Next was pressed: it takes you to the next problem, until its card
+    /// opens.
+    pub next: RwSignal<bool>,
+    /// The avatar maker is open.
+    pub dress: RwSignal<bool>,
+    /// The list of keys is open.
+    pub help: RwSignal<bool>,
+    /// Whether sound effects and music play, as `Audio` keeps them.
+    pub sound: RwSignal<bool>,
+    pub music: RwSignal<bool>,
 }
 
 /// The trip you are on, as the banner over the street shows it.
@@ -145,20 +141,19 @@ pub struct TripView {
 }
 
 impl Ui {
-    /// A card or the journal is open, or you are on your way somewhere,
-    /// so walking stops.
+    /// A card, the journal, or the avatar maker is open, or you are on your
+    /// way somewhere, so walking stops.
     pub fn busy(&self) -> bool {
         self.card.with_untracked(Option::is_some)
             || self.journal.get_untracked()
+            || self.dress.get_untracked()
             || self.trip.with_untracked(Option::is_some)
     }
-}
 
-impl Ui {
     pub fn new() -> Ui {
         Ui {
-            screen: RwSignal::new(Screen::Connecting),
             gpu: RwSignal::new("starting GPU".into()),
+            perf: RwSignal::new(String::new()),
             hud: RwSignal::new(None),
             toasts: RwSignal::new(Vec::new()),
             warp: RwSignal::new(false),
@@ -168,7 +163,11 @@ impl Ui {
             say: RwSignal::new(false),
             bubbles: RwSignal::new(Vec::new()),
             trip: RwSignal::new(None),
-            auto: RwSignal::new(false),
+            next: RwSignal::new(false),
+            dress: RwSignal::new(false),
+            help: RwSignal::new(false),
+            sound: RwSignal::new(true),
+            music: RwSignal::new(true),
         }
     }
 }
@@ -179,16 +178,25 @@ fn set<T: PartialEq + Send + Sync + 'static>(s: RwSignal<T>, v: T) {
     }
 }
 
+/// Where the door of a bedroom stands.
+fn door(site: &Site) -> Option<Vec2> {
+    site.props
+        .iter()
+        .find(|q| q.prop == Prop::Door)
+        .map(|q| site.center + q.at)
+}
+
 #[derive(Debug)]
 pub struct Play {
     pub ui: Ui,
     pub session: Session,
     pub controls: Controls,
+    pub audio: Audio,
     ticker: Ticker,
     gaits: Gaits,
     /// Turn the controls to face your body once it appears.
     align: bool,
-    /// Last frame you were on the street, between places.
+    /// Last tick you were on the street, between places.
     walking: bool,
     pub gpu: Option<lightrender::Gpu>,
     pub gpu_status: String,
@@ -196,17 +204,26 @@ pub struct Play {
     toasts: Vec<Toast>,
     /// The camera's eased height, and when it was.
     eye: Option<(f32, f64)>,
-    /// Where you were last frame, to snap the camera round on a warp.
+    /// Where you were last tick, to snap the camera round on a warp.
     at: Option<game::Where>,
     hud_at: f64,
-    /// A card the room's answer or auto mode opened, for `sync` to show.
+    /// When each frame of the last second was drawn.
+    frames: VecDeque<f64>,
+    /// Triangles the last frame drew.
+    triangles: u64,
+    /// A card the room's answer or a townsperson you reached opened, for
+    /// `sync` to show.
     opened: Option<Card>,
     /// The townsperson you last answered, until the room drops their offer.
     answered: Cell<Option<ActorId>>,
-    /// Auto mode waits until then, to let you look round a new place.
-    auto_after: f64,
-    /// Auto mode's closest yet to whom it walks you to, and when.
+    /// Next waits until then, to let you look round a new place.
+    next_after: f64,
+    /// Next's closest yet to whom it walks you to, and when.
     closest: (f32, f64),
+    /// You stood at your bedroom door last tick.
+    at_door: bool,
+    /// Where the door shows this frame, as fractions of the screen.
+    door: Option<[f32; 2]>,
     /// What each person last said or did, until when.
     said: Vec<(ActorId, Expression, f64)>,
     /// Where those show this frame, for `sync`.
@@ -215,10 +232,14 @@ pub struct Play {
 
 impl Play {
     pub fn new(ui: Ui, session: Session) -> Play {
+        let audio = Audio::new();
+        ui.sound.set(audio.sound_on());
+        ui.music.set(audio.music_on());
         Play {
             ui,
             session,
             controls: Controls::default(),
+            audio,
             ticker: Ticker::default(),
             gaits: Gaits::default(),
             align: true,
@@ -230,10 +251,14 @@ impl Play {
             eye: None,
             at: None,
             hud_at: f64::NEG_INFINITY,
+            frames: VecDeque::new(),
+            triangles: 0,
             opened: None,
             answered: Cell::new(None),
-            auto_after: f64::NEG_INFINITY,
+            next_after: f64::NEG_INFINITY,
             closest: (f32::INFINITY, 0.0),
+            at_door: false,
+            door: None,
             said: Vec::new(),
             bubbles: Vec::new(),
         }
@@ -249,46 +274,17 @@ impl Play {
         }
     }
 
-    /// Applies one frame. False means the socket broke the protocol.
-    fn on_frame(&mut self, bytes: &[u8]) -> bool {
-        let now = now_ms();
-        match self.session.receive(bytes, now) {
-            Err(_) => return false,
-            Ok(Got::Welcome) => self.align = true,
-            Ok(Got::Full) => {
-                crate::collab::leave_notice(&tf(
-                    "The server is running its limit of {max} rooms, so #{room} could not start.",
-                    &[
-                        ("max", &game::rooms::MAX_ROOMS),
-                        ("room", &self.session.room),
-                    ],
-                ));
-                crate::collab::go_home();
-                return true;
-            }
-            Ok(Got::Frame) => {}
-        }
-        let events = self
-            .session
-            .replica_mut()
-            .map(Replica::take_events)
-            .unwrap_or_default();
+    /// Shows and sounds what the room said, and keeps your progress.
+    fn heard(&mut self, events: Vec<Event>, now: f64) {
         for e in events {
+            if let Some(cue) = sound::event(&e) {
+                self.audio.play(cue);
+            }
             match e {
-                Event::AtHome(name) => {
-                    self.toast(tf("{name} is at home right now.", &[("name", &name)]), now);
-                }
-                Event::RoomFull => {
-                    let max = game::MAX_PLAYERS;
-                    self.toast(
-                        tf("This room already has {max} players.", &[("max", &max)]),
-                        now,
-                    );
-                }
                 Event::Arrived(place) => {
                     self.toast(t(place.arrival()).into(), now);
                     self.answered.set(None);
-                    self.auto_after = now + AUTO_LOOK_MS;
+                    self.next_after = now + NEXT_LOOK_MS;
                 }
                 Event::Trained { stat, gain } => self.toast(trained(stat, gain), now),
                 Event::Answered(o) => self.opened = Some(Card::Told(o)),
@@ -297,45 +293,76 @@ impl Play {
                     self.said.push((who, what, now + BUBBLE_MS));
                     self.gaits.express(who, what, now);
                 }
-                Event::Befriended(name) => {
-                    self.toast(
-                        tf("You and {name} are friends now! 💛", &[("name", &name)]),
-                        now,
-                    );
-                }
+                // Only other players bring these, and you play alone.
+                Event::AtHome(_) | Event::RoomFull | Event::Befriended(_) => {}
             }
         }
-        let kept = self.session.replica().and_then(|r| r.progress()).cloned();
+        let kept = self.session.replica().progress().cloned();
         if let Some(p) = kept
             && p != self.session.progress
         {
             crate::store::set_progress(&p);
             self.session.progress = p;
         }
-        self.pump(now);
-        true
     }
 
-    /// What auto mode does now: opens a card, sets out, or returns where
-    /// to walk, as the controls' move and yaw.
+    /// Opens a townsperson's problem, which ends Next's walk.
+    fn ask(&mut self, npc: ActorId, scenario: &'static Scenario, now: f64) {
+        self.closest = (f32::INFINITY, now);
+        self.opened = Some(Card::Ask { npc, scenario });
+        self.ui.next.set(false);
+    }
+
+    /// Nothing open over the game that reaching someone would cover.
+    fn free(&self) -> bool {
+        !self.ui.busy() && !self.ui.warp.get_untracked() && self.opened.is_none()
+    }
+
+    /// Opens the problem of whoever you walked up to, or the places when
+    /// you first step up to your bedroom door.
+    fn reach(&mut self, now: f64) {
+        let view = self.session.replica().view(now);
+        let Some(me) = view.me else { return };
+        let talk = match view.nearby() {
+            Some(Nearby::Talk { npc, scenario }) if self.answered.get() != Some(npc) => {
+                Some((npc, scenario))
+            }
+            _ => None,
+        };
+        let site = me.at.site();
+        let at_door = self.session.replica().trip().is_none()
+            && door(&site).is_some_and(|d| d.distance(me.body.pos) < DOOR_REACH);
+        drop(view);
+        if let Some((npc, scenario)) = talk
+            && self.free()
+        {
+            self.ask(npc, scenario, now);
+        }
+        if at_door && !self.at_door && self.free() {
+            self.audio.play(Cue::Tap);
+            self.ui.warp.set(true);
+        }
+        self.at_door = at_door;
+    }
+
+    /// What Next does now: opens a card, sets out, or returns where to
+    /// walk, as the controls' move and yaw.
     fn autopilot(&mut self, now: f64) -> Option<(Vec2, f32)> {
         let ui = self.ui;
-        if !ui.auto.get_untracked()
-            || ui.busy()
-            || ui.warp.get_untracked()
+        if !ui.next.get_untracked()
+            || !self.free()
             || ui.say.get_untracked()
-            || self.opened.is_some()
-            || now < self.auto_after
+            || now < self.next_after
             // Your own steering wins.
             || self.controls.intent().0 != Vec2::ZERO
         {
             return None;
         }
-        let r = self.session.replica()?;
+        let r = self.session.replica();
         if r.trip().is_some() {
             return None;
         }
-        match client::auto::next(&r.view(now), self.answered.get()) {
+        match auto::next(&r.view(now), self.answered.get()) {
             auto::Step::Wait => None,
             auto::Step::Walk { yaw, dist } => {
                 if dist < self.closest.0 - 0.2 {
@@ -350,19 +377,19 @@ impl Play {
                 Some((Vec2::new(1.0, side), yaw))
             }
             auto::Step::Ask { npc, scenario } => {
-                self.closest = (f32::INFINITY, now);
-                self.opened = Some(Card::Ask { npc, scenario });
+                self.ask(npc, scenario, now);
                 None
             }
             auto::Step::Go(place) => {
                 self.act(Action::Warp(place));
-                self.auto_after = now + AUTO_LOOK_MS;
+                self.next_after = now + NEXT_LOOK_MS;
                 None
             }
             auto::Step::Done => {
-                ui.auto.set(false);
+                ui.next.set(false);
                 self.toast(
-                    t("Auto is off: no one has a problem for you right now. Train your stats to meet more.").into(),
+                    t("No one has a problem for you right now. Train your stats to meet more.")
+                        .into(),
                     now,
                 );
                 None
@@ -370,17 +397,16 @@ impl Play {
         }
     }
 
-    /// Sends every input tick that is due.
-    fn pump(&mut self, now: f64) {
+    /// Runs every tick that is due: your input in, the room on a step, and
+    /// what it said back out.
+    pub fn pump(&mut self, now: f64) {
         let due = self.ticker.due(now);
         let steer = if due > 0 { self.autopilot(now) } else { None };
         if let Some((_, yaw)) = steer {
             self.controls.set_yaw(yaw);
         }
         for _ in 0..due {
-            let Some(r) = self.session.replica_mut() else {
-                continue;
-            };
+            let r = self.session.replica_mut();
             let walking = r.trip().is_some();
             if walking != self.walking {
                 self.walking = walking;
@@ -407,6 +433,13 @@ impl Play {
             if let Some(f) = r.input(mv, yaw, jump) {
                 self.session.send(&f);
             }
+            let events = self.session.tick(now);
+            self.heard(events, now);
+            self.reach(now);
+        }
+        let r = self.session.replica();
+        if let Some(at) = r.view(now).at() {
+            self.audio.music(Mood::of(at.place, r.trip().is_some()));
         }
     }
 
@@ -417,11 +450,9 @@ impl Play {
         self.fit_canvas();
         let Some(gpu) = &mut self.gpu else { return };
         let aspect = gpu.aspect();
-        let Some(view) = self.session.replica().map(|r| r.view(now)) else {
-            return;
-        };
+        let view = self.session.replica().view(now);
         let Some(me) = view.me else { return };
-        let trip = self.session.replica().and_then(|r| r.trip());
+        let trip = self.session.replica().trip();
         let me = match trip {
             Some(t) => game::ActorState {
                 body: client::street::body(t.done(now)),
@@ -453,6 +484,11 @@ impl Play {
             ..cam
         };
         let camera = cam.view(aspect);
+        // Projected onto a 1 by 1 screen: fractions of the width and height.
+        let on_screen = |p: glam::Vec3| camera.project(p, [1, 1]);
+        self.door = door(&site)
+            .filter(|_| trip.is_none())
+            .and_then(|d| on_screen(glam::Vec3::new(d.x, 1.0, d.y)));
         self.said.retain(|(.., until)| *until > now);
         self.bubbles = self
             .said
@@ -460,8 +496,7 @@ impl Play {
             .filter(|_| trip.is_none())
             .filter_map(|(who, what, _)| {
                 let a = view.actor(*who)?;
-                // Projected onto a 1 by 1 screen: fractions of the width and height.
-                let [x, y] = camera.project(draw::over_head(draw::feet(a.body)), [1, 1])?;
+                let [x, y] = on_screen(draw::over_head(draw::feet(a.body)))?;
                 Some(Bubble {
                     key: who.0,
                     text: bubble_text(*what),
@@ -480,6 +515,11 @@ impl Play {
             None => draw::paint(&view, &self.gaits, camera.eye),
         };
         gpu.draw(&camera, &frame.scene((now / 1000.0) as f32));
+        self.triangles = gpu.triangles();
+        self.frames.push_back(now);
+        while self.frames.front().is_some_and(|t| now - t > 1000.0) {
+            self.frames.pop_front();
+        }
     }
 
     fn fit_canvas(&mut self) {
@@ -510,14 +550,45 @@ impl Play {
     /// Does what the interact button does here: uses a prop at once, or
     /// returns the card a townsperson's problem opens.
     pub fn interact(&self) -> Option<Card> {
-        let nearby = self.session.replica()?.view(now_ms()).nearby()?;
-        match nearby {
+        match self.session.replica().view(now_ms()).nearby()? {
             Nearby::Talk { npc, scenario } => Some(Card::Ask { npc, scenario }),
             Nearby::Use { prop, .. } => {
                 self.act(Action::Use(prop));
                 None
             }
         }
+    }
+
+    /// Whether a click at `x`, `y`, as fractions of the screen, is on the
+    /// door.
+    pub fn on_door(&self, x: f32, y: f32) -> bool {
+        self.door
+            .is_some_and(|[dx, dy]| (dx - x).hypot(dy - y) < DOOR_CLICK)
+    }
+
+    /// Wears `look`'s hair and clothes from now on, here and on later
+    /// visits. Who you are underneath stays as you made yourself.
+    pub fn dress(&mut self, look: Look) {
+        let me = self.session.look;
+        let look = Look {
+            female: me.female,
+            skin: me.skin,
+            build: me.build,
+            ..look
+        };
+        self.session.look = look;
+        crate::store::set_look(&look);
+        self.act(Action::Dress(look));
+    }
+
+    pub fn set_sound(&mut self, on: bool) {
+        self.audio.set_sound(on);
+        self.ui.sound.set(on);
+    }
+
+    pub fn set_music(&mut self, on: bool) {
+        self.audio.set_music(on);
+        self.ui.music.set(on);
     }
 }
 
@@ -531,9 +602,11 @@ fn trained(stat: Stat, gain: i32) -> String {
 fn hud(view: &ViewState<'_>) -> Option<Hud> {
     let me = view.me?;
     let progress = view.progress.cloned().unwrap_or_default();
-    let friend = |m: &game::Member| progress.friend(m.player);
     Some(Hud {
         score: progress.score(),
+        level: progress.level(),
+        to_next_level: progress.to_next_level(),
+        look: me.look,
         stats: progress.stats,
         setbacks: progress.setbacks.clone(),
         nearby: view.nearby().map(|n| match n {
@@ -541,22 +614,17 @@ fn hud(view: &ViewState<'_>) -> Option<Hud> {
             Nearby::Use { verb, .. } => t(verb).to_owned(),
         }),
         place: me.at.place,
-        players: view
-            .roster
-            .iter()
-            .filter(|m| m.id != view.you)
-            .map(|m| PlayerView {
-                id: m.id,
-                name: m.name.clone(),
-                place: m.at.place,
-                here: m.at == me.at,
-                online: m.online,
-                points: friend(m).map_or(0, |f| f.points),
-                friends: friend(m).is_some_and(game::Friend::friends),
-                joinable: m.online && m.at.place != Place::Bedroom && m.at != me.at,
-            })
-            .collect(),
     })
+}
+
+/// `fps` frames a second, drawing `triangles` each, as the corner shows it.
+fn perf_line(fps: usize, triangles: u64) -> String {
+    let tris = match triangles {
+        0..1_000 => triangles.to_string(),
+        1_000..1_000_000 => format!("{:.1}k", triangles as f64 / 1e3),
+        _ => format!("{:.2}M", triangles as f64 / 1e6),
+    };
+    format!("{fps} fps · {tris} triangles")
 }
 
 /// Copies app state into the chrome's signals. Call with no borrow held.
@@ -570,32 +638,21 @@ pub fn sync(sh: &Shared) {
     let gpu = p.gpu_status.clone();
     let opened = p.opened.take();
     let bubbles = p.bubbles.clone();
-    let progress = p.session.replica().and_then(|r| r.progress()).cloned();
-    let trip = p
-        .session
-        .replica()
-        .and_then(|r| r.trip())
-        .map(|t| TripView {
-            to: t.to,
-            by: t.by,
-            left: t.left(now),
-            next: game::Way::next(progress.as_ref().map_or(0, Progress::score)),
-        });
-    let Some(view) = p.session.replica().map(|r| r.view(now)) else {
-        drop(guard);
-        set(ui.screen, Screen::Connecting);
-        set(ui.toasts, toasts);
-        set(ui.gpu, gpu);
-        return;
-    };
+    let r = p.session.replica();
+    let progress = r.progress().cloned();
+    let trip = r.trip().map(|t| TripView {
+        to: t.to,
+        by: t.by,
+        left: t.left(now),
+        next: game::Way::next(progress.as_ref().map_or(0, Progress::score)),
+    });
     let due = now - p.hud_at >= HUD_EVERY_MS;
-    let h = due.then(|| hud(&view));
-    drop(view);
+    let h = due.then(|| hud(&r.view(now)));
+    let perf = due.then(|| perf_line(p.frames.len(), p.triangles));
     if due {
         p.hud_at = now;
     }
     drop(guard);
-    set(ui.screen, Screen::Game);
     set(ui.toasts, toasts);
     set(ui.gpu, gpu);
     if progress.is_some() {
@@ -609,74 +666,28 @@ pub fn sync(sh: &Shared) {
     if let Some(h) = h {
         set(ui.hud, h);
     }
-}
-
-/// Leaves the room for the home page.
-pub fn leave_room(sh: &Shared) {
-    let welcomed = {
-        let mut p = sh.borrow_mut();
-        let welcomed = p.session.replica().is_some();
-        p.session.leave();
-        welcomed
-    };
-    if welcomed {
-        set_timeout(crate::collab::go_home, Duration::from_millis(500));
-    } else {
-        crate::collab::go_home();
+    if let Some(perf) = perf {
+        set(ui.perf, perf);
     }
 }
 
-/// Opens a socket to the room and keeps reopening it with backoff.
-pub fn connect(sh: &Shared) {
-    let url = crate::collab::url(&sh.borrow().session.room);
-    let w: Weak<RefCell<Play>> = Rc::downgrade(sh);
-    let (w1, w2, w3) = (w.clone(), w.clone(), w);
-    let socket = Socket::open(
-        &url,
-        Rc::new(move || {
-            if let Some(sh) = w1.upgrade() {
-                sh.borrow().session.opened();
-            }
-        }),
-        Rc::new(move |bytes: Vec<u8>| {
-            if let Some(sh) = w2.upgrade() {
-                let ok = sh.borrow_mut().on_frame(&bytes);
-                if !ok {
-                    lost(&sh);
-                }
-            }
-        }),
-        Rc::new(move || {
-            if let Some(sh) = w3.upgrade() {
-                lost(&sh);
-            }
-        }),
+/// Ticks and draws every animation frame for the life of the page, and
+/// ticks every 50 ms besides, since a background tab gets few frames.
+pub fn run(sh: Shared) {
+    let timer = sh.clone();
+    let _ = set_interval_with_handle(
+        move || {
+            timer.borrow_mut().pump(now_ms());
+            sync(&timer);
+        },
+        Duration::from_millis(TICK_MS as u64),
     );
-    match socket {
-        Some(s) => sh.borrow_mut().session.attach(s),
-        None => lost(sh),
-    }
-}
-
-fn lost(sh: &Shared) {
-    if sh.borrow().session.leaving {
-        crate::collab::go_home();
-        return;
-    }
-    let wait = sh.borrow_mut().session.closed();
-    sync(sh);
-    let sh = sh.clone();
-    set_timeout(move || connect(&sh), Duration::from_millis(u64::from(wait)));
-}
-
-/// Draws every animation frame for the life of the page.
-pub fn animate(sh: Shared) {
-    fn tick(sh: Shared) {
+    fn frame(sh: Shared) {
         request_animation_frame(move || {
             sh.borrow_mut().frame(now_ms());
             sync(&sh);
-            tick(sh);
+            frame(sh);
         });
     }
-    tick(sh);
+    frame(sh);
 }

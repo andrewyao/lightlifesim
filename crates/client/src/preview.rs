@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use client::draw;
+use client::draw::{self, Shot};
 use client::gait::Gaits;
 use game::Look;
 use leptos::html;
@@ -30,7 +30,7 @@ struct State {
 }
 
 #[component]
-pub fn Preview(look: RwSignal<Look>) -> impl IntoView {
+pub fn Preview(#[prop(into)] look: Signal<Look>, shot: Shot) -> impl IntoView {
     let canvas = NodeRef::<html::Canvas>::new();
     let state: Rc<RefCell<State>> = Rc::default();
     let alive = Arc::new(AtomicBool::new(true));
@@ -54,12 +54,15 @@ pub fn Preview(look: RwSignal<Look>) -> impl IntoView {
                 return;
             };
             s.borrow_mut().gpu = Some(gpu);
-            draw_loop(s, a, look);
+            draw_loop(s, a, look, shot);
         });
     });
     on_cleanup(move || alive.store(false, Ordering::Relaxed));
 
     let down = move |e: PointerEvent| {
+        if shot == Shot::Head {
+            return;
+        }
         st.with_value(|s| s.borrow_mut().drag = Some(e.client_x()));
     };
     let moved = move |e: PointerEvent| {
@@ -74,14 +77,17 @@ pub fn Preview(look: RwSignal<Look>) -> impl IntoView {
     let up = move |_: PointerEvent| st.with_value(|s| s.borrow_mut().drag = None);
 
     view! {
-        <canvas class="preview" data-testid="preview" node_ref=canvas
+        <canvas
+            class=match shot { Shot::Full => "preview", Shot::Head => "head" }
+            data-testid=match shot { Shot::Full => "preview", Shot::Head => "head" }
+            node_ref=canvas
             on:pointerdown=down on:pointermove=moved on:pointerup=up on:pointerleave=up
         ></canvas>
     }
 }
 
 /// Draws a frame each animation frame until the preview goes away.
-fn draw_loop(state: Rc<RefCell<State>>, alive: Arc<AtomicBool>, look: RwSignal<Look>) {
+fn draw_loop(state: Rc<RefCell<State>>, alive: Arc<AtomicBool>, look: Signal<Look>, shot: Shot) {
     if !alive.load(Ordering::Relaxed) {
         // Dropping the GPU frees the canvas's surface.
         state.borrow_mut().gpu = None;
@@ -94,14 +100,14 @@ fn draw_loop(state: Rc<RefCell<State>>, alive: Arc<AtomicBool>, look: RwSignal<L
             let s = &mut *guard;
             let dt = s.last.map_or(0.0, |l| ((now - l) / 1000.0) as f32);
             s.last = Some(now);
-            if s.drag.is_none() {
+            if s.drag.is_none() && shot == Shot::Full {
                 s.yaw += SPIN * dt;
             }
             if let (Some(gpu), Some(look)) = (&mut s.gpu, look.try_get_untracked()) {
-                let (camera, frame) = draw::portrait(look, s.yaw, &mut s.gaits, now, gpu.aspect());
+                let (camera, frame) = draw::portrait(look, shot, s.yaw, &mut s.gaits, now, gpu.aspect());
                 gpu.draw(&camera, &frame.scene((now / 1000.0) as f32));
             }
         }
-        draw_loop(state, alive, look);
+        draw_loop(state, alive, look, shot);
     });
 }

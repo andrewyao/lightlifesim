@@ -67,6 +67,8 @@ pub enum Action {
     Join(ActorId),
     /// Turn back from the trip you are on, staying where you are.
     Stay,
+    /// Change how you look. Only in your bedroom.
+    Dress(Look),
 }
 
 /// A townsperson in your place who has a problem for you.

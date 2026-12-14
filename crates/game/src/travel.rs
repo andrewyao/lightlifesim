@@ -30,21 +30,22 @@ impl Way {
         Way::Teleport,
     ];
 
-    /// How long a trip between any two places takes this way.
-    pub fn seconds(self) -> u32 {
+    /// How many ticks a trip between any two places takes this way.
+    pub fn ticks(self) -> u32 {
         match self {
-            Way::Walk => 30,
-            Way::Run => 25,
-            Way::Rollerblade => 20,
-            Way::Scooter => 15,
-            Way::Bike => 10,
-            Way::Car => 5,
-            Way::Teleport => 1,
+            Way::Walk => 140,
+            Way::Run => 120,
+            Way::Rollerblade => 100,
+            Way::Scooter => 80,
+            Way::Bike => 40,
+            Way::Car => 20,
+            Way::Teleport => 10,
         }
     }
 
-    pub fn ticks(self) -> u32 {
-        self.seconds() * TICK_HZ
+    /// `ticks` in seconds, for showing.
+    pub fn seconds(self) -> f32 {
+        self.ticks() as f32 / TICK_HZ as f32
     }
 
     /// The score that unlocks this way. Walking needs none.
@@ -65,17 +66,17 @@ impl Way {
         Way::ALL
             .into_iter()
             .filter(|w| score >= w.needs())
-            .min_by_key(|w| w.seconds())
+            .min_by_key(|w| w.ticks())
             .unwrap_or(Way::Walk)
     }
 
     /// The next way that would make trips faster for a player with
     /// `score`, if any is left to unlock.
     pub fn next(score: i32) -> Option<Way> {
-        let now = Way::best(score).seconds();
+        let now = Way::best(score).ticks();
         Way::ALL
             .into_iter()
-            .filter(|w| score < w.needs() && w.seconds() < now)
+            .filter(|w| score < w.needs() && w.ticks() < now)
             .min_by_key(|w| w.needs())
     }
 
@@ -112,10 +113,12 @@ mod tests {
     #[test]
     fn walking_is_the_slowest_and_teleporting_the_fastest() {
         for w in Way::ALL {
-            assert!(w.seconds() <= Way::Walk.seconds(), "{w:?}");
-            assert!(w.seconds() >= Way::Teleport.seconds(), "{w:?}");
+            assert!(w.ticks() <= Way::Walk.ticks(), "{w:?}");
+            assert!(w.ticks() >= Way::Teleport.ticks(), "{w:?}");
         }
-        assert_eq!(Way::Walk.ticks(), 30 * TICK_HZ);
+        assert_eq!(Way::Walk.seconds(), 7.0);
+        assert_eq!(Way::Bike.seconds(), 2.0);
+        assert_eq!(Way::Teleport.seconds(), 0.5);
     }
 
     #[test]
@@ -123,7 +126,7 @@ mod tests {
         let mut ways = Way::ALL;
         ways.sort_by_key(|w| w.needs());
         for pair in ways.windows(2) {
-            assert!(pair[1].seconds() < pair[0].seconds(), "{pair:?}");
+            assert!(pair[1].ticks() < pair[0].ticks(), "{pair:?}");
         }
     }
 
@@ -136,14 +139,14 @@ mod tests {
         assert_eq!(Way::best(1200), Way::Bike);
         assert_eq!(Way::best(3000), Way::Teleport);
         assert_eq!(Way::next(3000), None);
-        let mut last = Way::Walk.seconds();
+        let mut last = Way::Walk.ticks();
         for score in (-400..3500).step_by(10) {
             let best = Way::best(score);
-            assert!(best.seconds() <= last, "{score}");
-            last = best.seconds();
+            assert!(best.ticks() <= last, "{score}");
+            last = best.ticks();
             if let Some(n) = Way::next(score) {
-                assert!(n.seconds() < best.seconds() && n.needs() > score, "{score}");
-                assert_eq!(Way::best(n.needs()).seconds(), n.seconds(), "{score}");
+                assert!(n.ticks() < best.ticks() && n.needs() > score, "{score}");
+                assert_eq!(Way::best(n.needs()).ticks(), n.ticks(), "{score}");
             }
         }
     }

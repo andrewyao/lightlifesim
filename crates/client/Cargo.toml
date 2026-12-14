@@ -9,7 +9,7 @@ publish = false
 [dependencies]
 game = { path = "../game" }
 art = { path = "../art" }
-lightrooms = { workspace = true, features = ["client"] }
+lightaudio.workspace = true
 lightrender.workspace = true
 glam = "0.34"
 serde = { version = "1", features = ["derive"] }
@@ -19,11 +19,11 @@ serde_json = "1"
 console_error_panic_hook = "0.1"
 js-sys = "0.3"
 leptos = { version = "0.8", features = ["csr"] }
+lightaudio = { workspace = true, features = ["web"] }
 wasm-bindgen = "0.2"
-wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = [
-    "BinaryType",
     "Document",
+    "DomRect",
     "Element",
     "HtmlCanvasElement",
     "HtmlElement",
@@ -31,14 +31,11 @@ web-sys = { version = "0.3", features = [
     "KeyboardEvent",
     "Location",
     "MediaQueryList",
-    "MessageEvent",
     "MouseEvent",
     "Navigator",
     "Performance",
     "PointerEvent",
-    "Response",
     "Storage",
-    "WebSocket",
     "Window",
 ] }
 

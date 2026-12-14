@@ -367,6 +367,15 @@ impl Room {
             Action::Express(what) => self.express(id, what),
             Action::Join(other) => self.join_player(id, other),
             Action::Stay => self.stay(id),
+            Action::Dress(look) => self.dress(id, look),
+        }
+    }
+
+    fn dress(&mut self, id: ActorId, look: Look) {
+        if let Some(a) = self.actors.get_mut(&id)
+            && a.at.place == Place::Bedroom
+        {
+            a.look = look.sanitized();
         }
     }
 

@@ -42,6 +42,7 @@ pub enum Prop {
     Bush,
     Pond,
     Path,
+    Door,
 }
 
 /// What of a prop bodies walk into.
@@ -91,6 +92,7 @@ impl Prop {
             Prop::Bush => Base::Round(0.7),
             Prop::Pond => Base::Round(3.0),
             Prop::Path => flat(1.5, 1.5),
+            Prop::Door => b(0.5, 0.05),
         }
     }
 }
@@ -169,6 +171,7 @@ const BEDROOM: &[Placed] = &[
     p(Prop::Wardrobe, 3.5, -1.5, 1),
     p(Prop::Bookshelf, -3.55, -1.3, 3),
     p(Prop::Rug, 0.0, 0.2, 0),
+    p(Prop::Door, 0.4, 3.3, 0),
 ];
 
 const LIBRARY: &[Placed] = &[
