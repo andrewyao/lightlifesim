@@ -43,7 +43,7 @@ their warmth under every tone.
 
 `scripts/fetch-figures.sh` downloads the two packs from itch.io (the free
 Standard tiers), checks them against pinned hashes, caches them in
-`target/quaternius`, and runs the bake:
+`~/lightglts/quaternius`, and runs the bake:
 
 ```sh
 cargo run --release -p art --example bake_figures -- \

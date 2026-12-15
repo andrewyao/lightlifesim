@@ -6,14 +6,14 @@
 # committed and this script only needs running to change the figures.
 # The packs are "name your own price" on itch.io; this takes the free
 # "No thanks, just take me to the downloads" path, the same requests the
-# page's own buttons make. The zips are cached in target/quaternius.
+# page's own buttons make. The zips are cached in ~/lightglts/quaternius.
 #
 # Needs curl, unzip, and shasum.
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-CACHE="$ROOT/target/quaternius"
+CACHE="${LIGHTGLTS:-$HOME/lightglts}/quaternius"
 OUT="$ROOT/crates/art/assets/figures.bin"
 UA="Mozilla/5.0 (lifesim asset fetch)"
 
