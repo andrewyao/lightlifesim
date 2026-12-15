@@ -266,6 +266,7 @@ pub fn environment(place: Place) -> Environment {
         ground_material: Material::Plain,
         fog: [80.0, 200.0],
         grade: Grade::NONE,
+        metres_per_unit: 1.0,
     }
 }
 

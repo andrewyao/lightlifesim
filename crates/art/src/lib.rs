@@ -45,6 +45,7 @@ pub fn install(files: Files<&[u8]>) -> Result<Installed, BadAsset> {
         beasts: files.beasts,
         models: &[],
         info: &[],
+        surfaces: None,
     })
 }
 

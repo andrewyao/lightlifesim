@@ -5,10 +5,10 @@ members = ["crates/game", "crates/server", "crates/art", "crates/client", "crate
 [workspace.dependencies]
 # The shared renderer, room shells, geometry, and audio, at v0.5.0. `just link` builds against a sibling
 # checkout instead, for working on both at once.
-lightrender = { git = "https://github.com/andrewyao/lightrender", rev = "840e60eb67fe43d7790e0b2c1ba5062560b66a53" }
-lightrooms = { git = "https://github.com/andrewyao/lightrender", rev = "840e60eb67fe43d7790e0b2c1ba5062560b66a53" }
-lightmath = { git = "https://github.com/andrewyao/lightrender", rev = "840e60eb67fe43d7790e0b2c1ba5062560b66a53" }
-lightaudio = { git = "https://github.com/andrewyao/lightrender", rev = "840e60eb67fe43d7790e0b2c1ba5062560b66a53" }
+lightrender = { git = "https://github.com/andrewyao/lightrender", rev = "fd8b13ce7e9e8059d5c64305084294bd317ca244" }
+lightrooms = { git = "https://github.com/andrewyao/lightrender", rev = "fd8b13ce7e9e8059d5c64305084294bd317ca244" }
+lightmath = { git = "https://github.com/andrewyao/lightrender", rev = "fd8b13ce7e9e8059d5c64305084294bd317ca244" }
+lightaudio = { git = "https://github.com/andrewyao/lightrender", rev = "fd8b13ce7e9e8059d5c64305084294bd317ca244" }
 
 [workspace.package]
 edition = "2024"
