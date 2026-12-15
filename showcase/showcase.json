@@ -1,0 +1,10 @@
+{
+  "title": "Light Life Simulator",
+  "built": "November 2026",
+  "description": "A 3D life sim for teens. Plan each day, grow five attributes and face real choices like parties, peer pressure and money. Every mistake teaches a life lesson. In English and Chinese.",
+  "github": "https://github.com/andrewyao/lightlifesim",
+  "open": {
+    "href": "/life/",
+    "label": "Open lightlifesim"
+  }
+}
