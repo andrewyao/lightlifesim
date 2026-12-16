@@ -23,6 +23,7 @@ use crate::debug;
 use crate::play::{self, Card, Play, Shared, Ui};
 use crate::preview::Preview;
 use crate::store;
+use crate::usage;
 
 type Sv = StoredValue<Shared, LocalStorage>;
 
@@ -344,6 +345,7 @@ fn Start(screen: RwSignal<Screen>) -> impl IntoView {
         }
         if store::known(&n) {
             store::sign_in(&n);
+            usage::track("game_started");
             screen.set(Screen::Game);
         } else {
             screen.set(Screen::Make);
@@ -375,6 +377,7 @@ fn Start(screen: RwSignal<Screen>) -> impl IntoView {
                             <button data-testid="back" on:click=move |_| screen.set(Screen::Name)>{t("Back")}</button>
                             <button class="start" data-testid="next" on:click=move |_| {
                                 store::create(&name.get_untracked(), look.get_untracked());
+                                usage::track("game_started");
                                 screen.set(Screen::Game);
                             }>{t("Next")}</button>
                         </div>
